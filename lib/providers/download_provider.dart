@@ -3,11 +3,12 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../models/song.dart';
 import '../services/database_helper.dart';
 import '../services/download_foreground_service.dart';
 import '../services/download_service.dart';
 import '../services/download_source.dart';
-import '../services/spotify_match.dart' show maxMatchToleranceSeconds, pickClosestByDuration;
+import '../services/match_scoring.dart';
 
 /// Destino centinela de `download_queue.playlistId` para canciones sueltas:
 /// no es una playlist, el worker las descarga sin playlist y caen en la
@@ -256,6 +257,9 @@ class DownloadProvider extends ChangeNotifier {
   /// mucho un intento de más, nunca un bucle infinito dentro de una sesión.
   final Set<int> _fallbackAttempted = {};
 
+  /// `'playlistId|sourceId'` de la pista nueva -> id de la canción a quitar.
+  final Map<String, String> _pendingReplacements = {};
+
   /// Programa la siguiente pasada cuando sólo quedan trabajos esperando su
   /// backoff. Ver [processQueue] para por qué no se duerme dentro del bucle.
   Timer? _retryTimer;
@@ -328,6 +332,54 @@ class DownloadProvider extends ChangeNotifier {
     }
     await refreshQueue();
     return added;
+  }
+
+  /// Encola [track] para sustituir a la canción [replacesSongId] dentro de
+  /// [playlistId] (Rebuscar). La vieja sale de la playlist, en la posición que
+  /// ocupaba, SÓLO cuando la nueva se descargó y quedó en la playlist; si la
+  /// descarga falla, la vieja queda intacta. El pendiente vive en memoria: si
+  /// la app se cierra antes de terminar, la nueva se descarga igual pero la
+  /// vieja se queda y el usuario decide.
+  Future<bool> enqueueReplacement(
+    RemoteTrack track, {
+    required String playlistId,
+    required String replacesSongId,
+  }) async {
+    final ok = await enqueueTrack(track, playlistId: playlistId, metadataComplete: false);
+    if (ok) _pendingReplacements['$playlistId|${track.id}'] = replacesSongId;
+    return ok;
+  }
+
+  /// Cuántas sustituciones esperan a que su descarga termine.
+  int get pendingReplacementCount => _pendingReplacements.length;
+
+  /// Quita [oldSongId] de [playlistId] dejando [newSongId] en su lugar. El
+  /// archivo de la vieja sólo se borra si ya no está en ninguna otra playlist.
+  /// No hace nada si la nueva no está en la playlist.
+  @visibleForTesting
+  Future<bool> applyReplacement(String playlistId, String oldSongId, String newSongId) async {
+    if (oldSongId == newSongId) return false;
+    final ids = (await _db.getSongsForPlaylist(playlistId)).map((s) => s.id).toList();
+    if (!ids.contains(newSongId) || !ids.contains(oldSongId)) return false;
+    ids.remove(newSongId);
+    ids.insert(ids.indexOf(oldSongId), newSongId);
+    ids.remove(oldSongId);
+    await _db.reorderSongsInPlaylist(playlistId, ids);
+    await _db.removeSongFromPlaylist(playlistId, oldSongId);
+    if (await _db.getPlaylistCountForSong(oldSongId) == 0) {
+      await _db.deleteSong(oldSongId);
+    }
+    return true;
+  }
+
+  Future<void> _completeReplacement(DownloadJob job, Song newSong) async {
+    final oldSongId = _pendingReplacements.remove('${job.playlistId}|${job.sourceId}');
+    if (oldSongId == null) return;
+    try {
+      await applyReplacement(job.playlistId, oldSongId, newSong.id);
+    } catch (e) {
+      debugPrint('DownloadProvider: no se pudo quitar la versión anterior (${e.runtimeType})');
+    }
   }
 
   Future<void> refreshQueue() async {
@@ -647,6 +699,7 @@ class DownloadProvider extends ChangeNotifier {
 
       await _db.removeFromDownloadQueue(job.queueId);
       _retryAfter.remove(job.queueId);
+      await _completeReplacement(job, result.song);
       await onDownloadComplete?.call(job.playlistId);
 
       if (result.outcome == DownloadOutcome.alreadyInLibrary) {
@@ -806,17 +859,14 @@ class DownloadProvider extends ChangeNotifier {
   /// [DownloadSourceErrorKind.antiBotBlocked]); lo único que funciona es
   /// bajar un vídeo distinto.
   ///
-  /// Reutiliza la misma regla de emparejamiento del puente de Spotify
-  /// ([pickClosestByDuration]) — nunca por similitud de título/artista, sólo
-  /// por duración — y el mismo margen de tolerancia
-  /// ([maxMatchToleranceSeconds]), para no sustituir por una versión en vivo,
-  /// cover o remix sin que quede claro que es una sustitución razonable.
+  /// Reutiliza la puntuación del puente de Spotify ([searchAndRank]: duración,
+  /// título y palabras filtradas) y sólo acepta un sustituto "aceptable", para
+  /// no sustituir por una versión en vivo, cover o remix.
   Future<bool> _tryFallbackSearch(DownloadJob job) async {
     if (_fallbackAttempted.contains(job.queueId)) return false;
     _fallbackAttempted.add(job.queueId);
 
-    // Sin duración conocida no hay nada fiable que comparar — y
-    // [pickClosestByDuration] compararía todo candidato contra 0, así que
+    // Sin duración conocida no hay nada fiable que comparar: contra 0,
     // cualquier resultado corto (un short, un anuncio) "encajaría" dentro
     // de la tolerancia sin que eso signifique nada.
     if (job.durationSeconds <= 0) return false;
@@ -824,19 +874,21 @@ class DownloadProvider extends ChangeNotifier {
     final query = '${job.artist} ${job.title}'.trim();
     if (query.isEmpty) return false;
 
-    List<RemoteTrack> results;
+    List<ScoredCandidate> ranked;
     try {
-      results = await _source.search(query, limit: 8);
+      ranked = await searchAndRank(
+        _source,
+        query,
+        referenceTitle: job.title,
+        targetDurationSeconds: job.durationSeconds,
+        excludeId: job.sourceId,
+      );
     } catch (_) {
       return false;
     }
 
-    final candidates = results.where((r) => r.id != job.sourceId).toList();
-    final match = pickClosestByDuration(candidates, job.durationSeconds);
-    if (match == null) return false;
-    if ((match.durationSeconds - job.durationSeconds).abs() > maxMatchToleranceSeconds) {
-      return false;
-    }
+    if (ranked.isEmpty || ranked.first.level != MatchLevel.acceptable) return false;
+    final match = ranked.first.track;
 
     await _db.retargetDownloadQueueJob(
       job.queueId,

@@ -1,5 +1,6 @@
 import 'download_source.dart';
-import 'spotify_match.dart' show pickClosestByDuration, maxMatchToleranceSeconds, goodMatchToleranceSeconds;
+import 'match_scoring.dart';
+import 'spotify_match.dart' show goodMatchToleranceSeconds, maxMatchToleranceSeconds;
 import 'app_log.dart';
 
 /// El resultado de intentar reconstruir una fila del índice de la nube
@@ -19,6 +20,8 @@ class CloudSongMatch {
   final Map<String, dynamic> cloudSong;
   final RemoteTrack? youtubeTrack;
   final int? durationDiffSeconds;
+  final double? score;
+  final MatchLevel? level;
 
   /// `true` cuando esto NO es una coincidencia elegida por parecido, sino el
   /// enlace original de verdad (por canción, o por venir de re-expandir la
@@ -39,6 +42,8 @@ class CloudSongMatch {
     required this.cloudSong,
     this.youtubeTrack,
     this.durationDiffSeconds,
+    this.score,
+    this.level,
     this.isExactSource = false,
     this.metadataComplete = false,
   });
@@ -46,8 +51,11 @@ class CloudSongMatch {
   String get title => (cloudSong['title'] as String?) ?? '';
   String get artist => (cloudSong['artist'] as String?) ?? '';
 
-  bool get isAcceptable =>
-      youtubeTrack != null && durationDiffSeconds != null && durationDiffSeconds! <= maxMatchToleranceSeconds;
+  bool get isAcceptable {
+    if (youtubeTrack == null || durationDiffSeconds == null) return false;
+    if (level != null) return level == MatchLevel.acceptable;
+    return durationDiffSeconds! <= maxMatchToleranceSeconds;
+  }
 
   bool get isGoodMatch => isAcceptable && durationDiffSeconds! <= goodMatchToleranceSeconds;
 }
@@ -55,7 +63,7 @@ class CloudSongMatch {
 Future<CloudSongMatch> matchCloudSong(
   Map<String, dynamic> cloudSong,
   DownloadSource source, {
-  int searchLimit = 5,
+  int searchLimit = 12,
 }) async {
   final title = (cloudSong['title'] as String?) ?? '';
   final artist = (cloudSong['artist'] as String?) ?? '';
@@ -89,15 +97,23 @@ Future<CloudSongMatch> matchCloudSong(
   if (query.isEmpty) {
     return CloudSongMatch(cloudSong: cloudSong);
   }
-  final candidates = await source.search(query, limit: searchLimit);
-  final best = pickClosestByDuration(candidates, durationSeconds);
-  if (best == null) {
+  final ranked = await searchAndRank(
+    source,
+    query,
+    referenceTitle: title,
+    targetDurationSeconds: durationSeconds,
+    limit: searchLimit,
+  );
+  if (ranked.isEmpty) {
     return CloudSongMatch(cloudSong: cloudSong);
   }
+  final best = ranked.first;
   return CloudSongMatch(
     cloudSong: cloudSong,
-    youtubeTrack: best,
-    durationDiffSeconds: (best.durationSeconds - durationSeconds).abs(),
+    youtubeTrack: best.track,
+    durationDiffSeconds: best.durationDiffSeconds,
+    score: best.score,
+    level: best.level,
   );
 }
 

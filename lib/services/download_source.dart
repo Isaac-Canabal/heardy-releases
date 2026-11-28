@@ -294,7 +294,7 @@ abstract class DownloadSource {
   Future<RemotePlaylist> resolvePlaylist(String url);
 
   /// Busca por texto.
-  Future<List<RemoteTrack>> search(String query, {int limit});
+  Future<List<RemoteTrack>> search(String query, {int limit, bool music});
 
   /// Descarga el audio de [trackId] a [destPath].
   ///

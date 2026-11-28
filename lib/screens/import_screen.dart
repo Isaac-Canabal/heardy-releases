@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../widgets/download_progress_card.dart';
 import '../widgets/playlist_target_sheet.dart';
 import '../widgets/remote_track_actions_mixin.dart';
+import '../widgets/match_alternatives_sheet.dart';
 import '../l10n/app_localizations.dart';
 import 'package:heardy/services/app_log.dart';
 import '../services/input_sanitizer.dart';
@@ -329,6 +330,22 @@ class _ImportScreenState extends State<ImportScreen> {
     _showSnack(
       l10n.importSongsQueuedSnack(added),
     );
+  }
+
+  Future<void> _reviewSpotifyMatch(int index) async {
+    final matches = _analyzedSpotifyMatches;
+    if (matches == null || index >= matches.length) return;
+    final m = matches[index];
+    final result = await showMatchAlternativesSheet(
+      context,
+      title: '${m.original.artist} - ${m.original.title}',
+      current: currentCandidateOf(m),
+      alternatives: m.alternatives,
+    );
+    if (result == null || !mounted || _analyzedSpotifyMatches != matches) return;
+    setState(() {
+      _analyzedSpotifyMatches = [...matches]..[index] = applyMatchSheetResult(m, result);
+    });
   }
 
   Future<void> _downloadSpotifyMatches(SpotifyAnalysisResult spotify, List<SpotifyMatch> matches) async {
@@ -760,6 +777,7 @@ class _ImportScreenState extends State<ImportScreen> {
   Widget _buildSpotifyPreview(SpotifyAnalysisResult spotify, List<SpotifyMatch> matches) {
     final l10n = AppLocalizations.of(context)!;
     final acceptable = matches.where((m) => m.isAcceptable).length;
+    final doubtful = matches.where((m) => m.isDoubtful).length;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
@@ -833,7 +851,12 @@ class _ImportScreenState extends State<ImportScreen> {
           // El resultado elegido en YouTube para cada pista se enseña
           // siempre acá, antes de descargar nada — nunca se resuelve en
           // silencio (ver CLAUDE.md, Fase 8).
-          ...matches.map((m) => _SpotifyMatchRow(match: m)),
+          for (var i = 0; i < matches.length; i++)
+            _SpotifyMatchRow(
+              key: Key('spotify_match_row_$i'),
+              match: matches[i],
+              onTap: spotifyMatchIsReviewable(matches[i]) ? () => _reviewSpotifyMatch(i) : null,
+            ),
           const SizedBox(height: 4),
           Text(
             acceptable == matches.length
@@ -841,6 +864,15 @@ class _ImportScreenState extends State<ImportScreen> {
                 : l10n.importSpotifyPartialMatchSummary(acceptable, matches.length),
             style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 12),
           ),
+          if (doubtful > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                l10n.importSpotifyDoubtfulHint(doubtful),
+                key: const Key('spotify_doubtful_hint'),
+                style: const TextStyle(color: Colors.orangeAccent, fontSize: 12),
+              ),
+            ),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
@@ -933,22 +965,31 @@ class _ImportScreenState extends State<ImportScreen> {
 /// convirtió, con el semáforo de confianza que decide si entra en el lote.
 class _SpotifyMatchRow extends StatelessWidget {
   final SpotifyMatch match;
-  const _SpotifyMatchRow({required this.match});
+  final VoidCallback? onTap;
+  const _SpotifyMatchRow({super.key, required this.match, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final (icon, color, label) = switch (match) {
-      SpotifyMatch(isGoodMatch: true) => (Icons.check_circle_rounded, Colors.greenAccent, l10n.importMatchGood(match.durationDiffSeconds!)),
-      SpotifyMatch(isAcceptable: true) => (
+    final (icon, color, label) = switch (spotifyRowStatus(match)) {
+      SpotifyRowStatus.good => (Icons.check_circle_rounded, Colors.greenAccent, l10n.importMatchGood(match.durationDiffSeconds!)),
+      SpotifyRowStatus.review => (
           Icons.warning_amber_rounded,
           Colors.amberAccent,
           l10n.importMatchReview(match.durationDiffSeconds!),
         ),
-      _ => (Icons.block_rounded, Colors.redAccent, l10n.importMatchNone),
+      SpotifyRowStatus.doubtful => (
+          Icons.help_outline_rounded,
+          Colors.orangeAccent,
+          l10n.importMatchDoubtful(match.durationDiffSeconds!),
+        ),
+      SpotifyRowStatus.discarded => (Icons.block_rounded, Colors.white38, l10n.importMatchDiscarded),
+      SpotifyRowStatus.none => (Icons.block_rounded, Colors.redAccent, l10n.importMatchNone),
     };
 
-    return Padding(
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -982,8 +1023,10 @@ class _SpotifyMatchRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+          if (onTap != null) Icon(Icons.chevron_right_rounded, color: Colors.white.withValues(alpha: 0.35), size: 18),
         ],
       ),
+    ),
     );
   }
 }

@@ -4,7 +4,7 @@
 /// cuando cambie el texto ahí, sube [legalVersion] aquí y en
 /// `web/src/content/downloads.ts` (`termsVersion`) a la vez — la app vuelve a
 /// pedir la aceptación a quien tenga registrada una versión anterior.
-const String legalVersion = '2026-10-13';
+const String legalVersion = '2026-11-12';
 
 const String legalOperator = 'Vainastech';
 const String legalContactEmail = 'vainastech@gmail.com';

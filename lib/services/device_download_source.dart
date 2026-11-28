@@ -68,7 +68,8 @@ abstract class DeviceBackend {
 
   /// Mix de YouTube sembrado con [seedVideoId] (la semilla puede venir incluida).
   Future<List<RemoteTrack>> radio(String seedVideoId);
-  Future<List<RemoteTrack>> search(String query, int limit);
+  /// [music]: sólo canciones de YouTube Music, si el backend sabe filtrarlas.
+  Future<List<RemoteTrack>> search(String query, int limit, {bool music = false});
   Future<void> fetchAudio(
     String videoId,
     String destPath, {
@@ -80,7 +81,7 @@ abstract class DeviceBackend {
 /// Android: NewPipeExtractor vía `heardy_yt_stream`, bytes por trozos con Range.
 class AndroidDeviceBackend implements DeviceBackend {
   final Future<YtStreamResult> Function(String input) _resolve;
-  final Future<List<YtVideoItem>> Function(String query, int limit) _search;
+  final Future<List<YtVideoItem>> Function(String query, int limit, bool music) _search;
   final Future<YtPlaylist> Function(String url) _playlist;
   // Un mix de YouTube no tiene fin: sin tope el plugin pediría páginas hasta reunir el máximo por defecto.
   final Future<YtPlaylist> Function(String url, int maxEntries) _limitedPlaylist;
@@ -89,13 +90,13 @@ class AndroidDeviceBackend implements DeviceBackend {
 
   AndroidDeviceBackend({
     Future<YtStreamResult> Function(String input)? resolve,
-    Future<List<YtVideoItem>> Function(String query, int limit)? search,
+    Future<List<YtVideoItem>> Function(String query, int limit, bool music)? search,
     Future<YtPlaylist> Function(String url)? playlist,
     Future<YtPlaylist> Function(String url, int maxEntries)? limitedPlaylist,
     Future<StreamInfo> Function(String videoId)? resolveStream,
     RangeDownloader? downloader,
   })  : _resolve = resolve ?? HeardyYtStream.resolve,
-        _search = search ?? ((q, limit) => HeardyYtStream.search(q, limit: limit)),
+        _search = search ?? ((q, limit, music) => HeardyYtStream.search(q, limit: limit, music: music)),
         _playlist = playlist ?? ((url) => HeardyYtStream.playlist(url)),
         _limitedPlaylist =
             limitedPlaylist ?? ((url, max) => HeardyYtStream.playlist(url, maxEntries: max)),
@@ -131,8 +132,8 @@ class AndroidDeviceBackend implements DeviceBackend {
           .entries;
 
   @override
-  Future<List<RemoteTrack>> search(String query, int limit) async {
-    final items = await _guardPlugin(() => _search(query, limit));
+  Future<List<RemoteTrack>> search(String query, int limit, {bool music = false}) async {
+    final items = await _guardPlugin(() => _search(query, limit, music));
     return items.where((i) => (i.durationSeconds ?? 0) > 0).map(remoteTrackFromYtVideoItem).toList();
   }
 
@@ -176,8 +177,9 @@ class WindowsDeviceBackend implements DeviceBackend {
   Future<List<RemoteTrack>> radio(String seedVideoId) async =>
       (await _client.radio(seedVideoId, maxEntries: deviceRadioMaxEntries)).entries;
 
+  // yt-dlp sobre music.youtube.com/search#songs devuelve entradas sin duración (y ignora el límite), inservibles para puntuar: [music] se ignora.
   @override
-  Future<List<RemoteTrack>> search(String query, int limit) => _client.search(query, limit: limit);
+  Future<List<RemoteTrack>> search(String query, int limit, {bool music = false}) => _client.search(query, limit: limit);
 
   @override
   Future<void> fetchAudio(
@@ -208,7 +210,7 @@ class UnavailableDeviceBackend implements DeviceBackend {
   Future<List<RemoteTrack>> radio(String seedVideoId) => Future.error(_error);
 
   @override
-  Future<List<RemoteTrack>> search(String query, int limit) => Future.error(_error);
+  Future<List<RemoteTrack>> search(String query, int limit, {bool music = false}) => Future.error(_error);
 
   @override
   Future<void> fetchAudio(
@@ -242,7 +244,8 @@ class DeviceDownloadSource implements DownloadSource {
   Future<RemotePlaylist> resolvePlaylist(String url) => _backend.playlist(url);
 
   @override
-  Future<List<RemoteTrack>> search(String query, {int limit = 20}) => _backend.search(query, limit);
+  Future<List<RemoteTrack>> search(String query, {int limit = 20, bool music = false}) =>
+      _backend.search(query, limit, music: music);
 
   @override
   Future<void> fetchAudio(

@@ -320,7 +320,7 @@ class YtdlpServerSource implements DownloadSource {
   }
 
   @override
-  Future<List<RemoteTrack>> search(String query, {int limit = 20}) =>
+  Future<List<RemoteTrack>> search(String query, {int limit = 20, bool music = false}) =>
       _withFailover((base) => _searchOnce(query, limit, base));
 
   Future<List<RemoteTrack>> _searchOnce(String query, int limit, String? base) async {

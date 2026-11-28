@@ -11,6 +11,8 @@ import '../widgets/desktop_shell_scope.dart';
 import '../widgets/song_tile.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/playlist_target_sheet.dart';
+import '../widgets/rematch_review_sheet.dart';
+import '../services/rematch_service.dart';
 import '../widgets/transition_playlist_entry.dart';
 import 'heardy_mixer_screen.dart';
 import 'online_playlist_detail_screen.dart';
@@ -47,6 +49,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   String _sortBy = 'manual'; // manual, artist, title, date
   bool _isReordering = false;
   bool _isUpdatingFromYoutube = false;
+  bool _rematchMode = false;
+  final Set<String> _rematchSelected = {};
   final List<String> _temporarilyRemovedSongIds = [];
 
   @override
@@ -114,6 +118,89 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     }
   }
 
+  void _exitRematchMode() => setState(() {
+        _rematchMode = false;
+        _rematchSelected.clear();
+      });
+
+  /// Rebusca las canciones marcadas (título limpio, sin el vídeo actual), deja
+  /// revisar las propuestas y sólo entonces encola las descargas nuevas.
+  Future<void> _runRematch(List<Song> playlistSongs) async {
+    final selected = playlistSongs.where((s) => _rematchSelected.contains(s.id)).toList();
+    if (selected.isEmpty) return;
+    final source = context.read<DownloadSource>();
+    final downloads = context.read<DownloadProvider>();
+    final playlistId = widget.playlistId;
+    final l10n = AppLocalizations.of(context)!;
+
+    var cancelled = false;
+    final done = ValueNotifier<int>(0);
+    final navigator = Navigator.of(context, rootNavigator: true);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A1A),
+        content: ValueListenableBuilder<int>(
+          valueListenable: done,
+          builder: (_, value, __) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.rematchProgress(value, selected.length), style: const TextStyle(color: Colors.white)),
+              const SizedBox(height: 12),
+              LinearProgressIndicator(value: selected.isEmpty ? null : value / selected.length),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('rematch_progress_cancel'),
+            onPressed: () => cancelled = true,
+            child: Text(l10n.commonCancel),
+          ),
+        ],
+      ),
+    );
+
+    List<RematchResult>? results;
+    Object? error;
+    try {
+      results = await rematchSongs(
+        [
+          for (final s in selected)
+            RematchSong(id: s.id, title: s.title, artist: s.artist, durationSeconds: s.duration, sourceUrl: s.sourceUrl),
+        ],
+        source,
+        isCancelled: () => cancelled,
+        onProgress: (d, _) => done.value = d,
+      );
+    } catch (e) {
+      error = e;
+    } finally {
+      if (navigator.canPop()) navigator.pop();
+      done.dispose();
+    }
+    if (!mounted) return;
+
+    if (error != null) {
+      _showSnack(l10n.rematchError(localizedErrorReport(l10n, error)), isError: true);
+      return;
+    }
+    if (cancelled || results == null || results.isEmpty) return;
+
+    final replacements = await showRematchReviewSheet(context, results);
+    if (replacements == null || replacements.isEmpty || !mounted) return;
+
+    final outcome = await queueRematchReplacements(downloads, playlistId, replacements, playlistSongs);
+    downloads.processQueue();
+    if (!mounted) return;
+    _exitRematchMode();
+    _showSnack(
+      l10n.rematchQueuedSnack(outcome.queued) + (outcome.skipped > 0 ? ' ${l10n.rematchAlreadyThere(outcome.skipped)}' : ''),
+    );
+  }
+
   void _showSnack(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -166,9 +253,40 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
 
     return Scaffold(
       extendBodyBehindAppBar: true,
+      bottomNavigationBar: _rematchMode
+          ? RematchSelectionBar(
+              selectedCount: _rematchSelected.length,
+              totalCount: filteredSongs.length,
+              onToggleAll: () => setState(() {
+                final ids = filteredSongs.map((s) => s.id);
+                if (ids.every(_rematchSelected.contains)) {
+                  _rematchSelected.removeAll(ids);
+                } else {
+                  _rematchSelected.addAll(ids);
+                }
+              }),
+              onConfirm: () => _runRematch(allSongs),
+              onCancel: _exitRematchMode,
+            )
+          : null,
       appBar: AppBar(
-        title: Text(playlist.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(
+          _rematchMode ? l10n.rematchSelectedCount(_rematchSelected.length) : playlist.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
+          if (!_rematchMode && allSongs.isNotEmpty)
+            IconButton(
+              key: const Key('rematch_button'),
+              icon: const Icon(Icons.manage_search_rounded),
+              tooltip: l10n.rematchTooltip,
+              onPressed: () => setState(() {
+                _rematchMode = true;
+                _isReordering = false;
+                _rematchSelected.clear();
+              }),
+            ),
           if (playlist.originalUrl != null && playlist.originalUrl!.isNotEmpty)
             IconButton(
               icon: _isUpdatingFromYoutube
@@ -265,6 +383,14 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                   ? _buildEmptyState()
                   : filteredSongs.isEmpty
                       ? _buildNoResultsState()
+                      : _rematchMode
+                          ? RematchSelectionList(
+                              songs: filteredSongs,
+                              selected: _rematchSelected,
+                              onToggle: (id) => setState(() {
+                                if (!_rematchSelected.add(id)) _rematchSelected.remove(id);
+                              }),
+                            )
                       : _isReordering
                           ? ReorderableListView.builder(
                               padding: const EdgeInsets.only(top: 8, bottom: 90),
@@ -612,6 +738,12 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
               title: Text(l10n.mixerMixWith, style: const TextStyle(color: Colors.white)),
               onTap: () => Navigator.pop(sheetContext, 'mix'),
             ),
+            ListTile(
+              key: const Key('song_action_rematch'),
+              leading: const Icon(Icons.manage_search_rounded, color: Colors.white70),
+              title: Text(l10n.rematchTooltip, style: const TextStyle(color: Colors.white)),
+              onTap: () => Navigator.pop(sheetContext, 'rematch'),
+            ),
             const SizedBox(height: 8),
           ],
         ),
@@ -677,6 +809,13 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
         break;
       case 'mix':
         await Navigator.of(context).push(HeardyMixerScreen.route(preselectA: song));
+        break;
+      case 'rematch':
+        _rematchSelected
+          ..clear()
+          ..add(song.id);
+        await _runRematch(musicProvider.currentPlaylistSongs);
+        _rematchSelected.clear();
         break;
     }
   }

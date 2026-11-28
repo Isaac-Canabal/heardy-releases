@@ -1,4 +1,5 @@
 import 'download_source.dart';
+import 'match_scoring.dart';
 import 'spotify_service.dart';
 
 /// Diferencia de duración que se acepta como "misma canción, sin dudarlo".
@@ -12,21 +13,38 @@ const maxMatchToleranceSeconds = 30;
 
 /// El resultado de intentar emparejar una pista de Spotify con un vídeo de
 /// YouTube. `youtubeTrack` es `null` si no hubo ningún candidato comparable.
+///
+/// [score]/[level]/[alternatives] vienen de `match_scoring.dart`; si faltan
+/// (instancias construidas a mano) rige sólo la tolerancia de duración.
 class SpotifyMatch {
   final SpotifyTrackInfo original;
   final RemoteTrack? youtubeTrack;
   final int? durationDiffSeconds;
+  final double? score;
+  final MatchLevel? level;
+
+  /// Siguientes mejores candidatos no rechazados, para que el usuario elija otro.
+  final List<ScoredCandidate> alternatives;
 
   const SpotifyMatch({
     required this.original,
     this.youtubeTrack,
     this.durationDiffSeconds,
+    this.score,
+    this.level,
+    this.alternatives = const [],
   });
 
-  /// True si hay coincidencia y está dentro del margen aceptable — esto es
-  /// lo único que decide si la pista entra en la descarga por lotes.
-  bool get isAcceptable =>
-      youtubeTrack != null && durationDiffSeconds != null && durationDiffSeconds! <= maxMatchToleranceSeconds;
+  /// True si hay coincidencia fiable — esto es lo único que decide si la pista
+  /// entra en la descarga por lotes.
+  bool get isAcceptable {
+    if (youtubeTrack == null || durationDiffSeconds == null) return false;
+    if (level != null) return level == MatchLevel.acceptable;
+    return durationDiffSeconds! <= maxMatchToleranceSeconds;
+  }
+
+  /// Hay candidato pero no es seguro: requiere que el usuario lo confirme.
+  bool get isDoubtful => youtubeTrack != null && level == MatchLevel.doubtful;
 
   /// Coincidencia "limpia", sin necesidad de revisar. `isAcceptable` ya lo
   /// implica; existe aparte sólo para matizar la UI (aceptable-pero-revisa
@@ -58,21 +76,37 @@ RemoteTrack? pickClosestByDuration(List<RemoteTrack> candidates, int targetDurat
 /// Busca en YouTube el equivalente de [track] y evalúa la coincidencia.
 /// No lanza por "no encontré nada" — un [SpotifyMatch] con `youtubeTrack:
 /// null` es un resultado válido y esperado, no un error de red.
+///
+/// Dos pasadas: primero YouTube Music (canciones), y sólo si el mejor no llega
+/// a "aceptable", vídeos normales con "audio" en la consulta; se puntúa todo
+/// junto. Un error de búsqueda en cualquiera de las dos se propaga.
 Future<SpotifyMatch> matchSpotifyTrack(
   SpotifyTrackInfo track,
   DownloadSource source, {
-  int searchLimit = 5,
+  int searchLimit = 12,
 }) async {
   final query = '${track.artist} ${track.title}';
-  final candidates = await source.search(query, limit: searchLimit);
-  final best = pickClosestByDuration(candidates, track.durationSeconds);
-  if (best == null) {
+  final ranked = await searchAndRank(
+    source,
+    query,
+    referenceTitle: track.title,
+    targetDurationSeconds: track.durationSeconds,
+    limit: searchLimit,
+  );
+  if (ranked.isEmpty) {
     return SpotifyMatch(original: track, youtubeTrack: null, durationDiffSeconds: null);
   }
+  final best = ranked.first;
   return SpotifyMatch(
     original: track,
-    youtubeTrack: best,
-    durationDiffSeconds: (best.durationSeconds - track.durationSeconds).abs(),
+    youtubeTrack: best.track,
+    durationDiffSeconds: best.durationDiffSeconds,
+    score: best.score,
+    level: best.level,
+    alternatives: [
+      for (final c in ranked.skip(1))
+        if (c.level != MatchLevel.rejected) c,
+    ].take(4).toList(),
   );
 }
 
