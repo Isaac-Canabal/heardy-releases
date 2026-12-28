@@ -4,6 +4,7 @@ import '../l10n/app_localizations.dart';
 import '../services/download_source.dart';
 import '../services/remote_track_actions.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 /// Fila de una pista remota: tocar la fila descarga; el botón de play escucha
 /// (sólo si [onListen] no es null). Con [onPlay] tocar la fila REPRODUCE y el
@@ -63,14 +64,14 @@ class RemoteTrackTile extends StatelessWidget {
                         track.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15),
+                        style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w600, fontSize: 15),
                       ),
                       const SizedBox(height: 3),
                       Text(
                         track.artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 13),
+                        style: TextStyle(color: AppColors.ink(0.45), fontSize: 13),
                       ),
                     ],
                   ),
@@ -80,7 +81,7 @@ class RemoteTrackTile extends StatelessWidget {
                     padding: const EdgeInsets.only(right: 4),
                     child: Text(
                       formatTrackDuration(track.durationSeconds),
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.35), fontSize: 12),
+                      style: TextStyle(color: AppColors.ink(0.35), fontSize: 12),
                     ),
                   ),
                 if (onPlay != null && isLoadingStream)
@@ -112,7 +113,7 @@ class RemoteTrackTile extends StatelessWidget {
                     child: Icon(
                       Icons.check_circle_rounded,
                       key: Key('downloaded_mark_${track.id}'),
-                      color: Colors.white.withValues(alpha: 0.5),
+                      color: AppColors.ink(0.5),
                       size: 22,
                     ),
                   )
@@ -241,14 +242,14 @@ class RemoteTrackCard extends StatelessWidget {
               track.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
+              style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w600, fontSize: 13),
             ),
             const SizedBox(height: 2),
             Text(
               track.artist,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 12),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 12),
             ),
           ],
         ),

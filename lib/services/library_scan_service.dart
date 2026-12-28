@@ -3,9 +3,11 @@ import 'package:uuid/uuid.dart';
 import '../models/playlist.dart';
 import '../models/song.dart';
 import 'audio_identity.dart';
+import 'audio_tag_writer.dart';
 import 'database_helper.dart';
 import 'folder_sync_format.dart' show folderSyncRootDirName;
 import 'library_storage.dart';
+import 'library_tidy_service.dart' show LibraryMaintenanceLock;
 import 'metadata_service.dart';
 import 'playlist_filter_logic.dart';
 
@@ -51,7 +53,12 @@ class LibraryScanService {
 
   LibraryScanService({LibraryStorage? storage}) : _storage = storage ?? defaultLibraryStorage();
 
-  Future<LibraryScanResult> scan(String libraryRootUri) async {
+  /// Espera su turno detrás de un ordenamiento en curso (y le hace esperar a
+  /// él): ver [LibraryMaintenanceLock].
+  Future<LibraryScanResult> scan(String libraryRootUri) =>
+      LibraryMaintenanceLock.run(() => _scan(libraryRootUri));
+
+  Future<LibraryScanResult> _scan(String libraryRootUri) async {
     // Tombstone first: if the root itself turns out to be gone (below),
     // every previously-imported song is already correctly marked missing
     // by the time we find out — nothing left to un-tombstone it.
@@ -181,6 +188,9 @@ class LibraryScanService {
         duration: meta.durationSeconds,
         artPath: meta.artPath.isNotEmpty ? meta.artPath : null,
       );
+      if (!existingByUri.isMix && _carriesMixMarker(meta, ext)) {
+        await _db.markSongAsMix(existingByUri.id);
+      }
       return _FileOutcome.updated;
     }
 
@@ -231,6 +241,7 @@ class LibraryScanService {
       fileSize: file.length,
       modifiedAt: file.lastModified,
       album: meta.album,
+      isMix: _carriesMixMarker(meta, ext),
     );
     await _db.insertSong(song);
 
@@ -242,4 +253,8 @@ class LibraryScanService {
     return _FileOutcome.inserted;
   }
 
+  /// La marca de Heardy Mixer solo la escribe Heardy en `.m4a`, así que un
+  /// género igual en un mp3 no cuenta. Solo sube `isMix`, nunca lo quita.
+  bool _carriesMixMarker(ExtractedMetadata meta, String ext) =>
+      (ext == 'm4a' || ext == 'mp4') && hasHeardyMixGenre(meta.genres);
 }

@@ -3,18 +3,17 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/explore.dart';
-import '../providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
 import '../screens/explore_artist_screen.dart';
 import '../widgets/artist_picker_sheet.dart';
 import 'artist_resolver.dart';
 import 'download_source.dart';
 import 'explore_logic.dart';
-import 'remote_track_actions.dart';
+import 'friendly_error.dart';
 
 /// Abre el perfil de Explorar del artista de la canción que suena. Compartido
-/// por Reproduciendo (teléfono) y el panel de escritorio para que el permiso
-/// de servidor/sesión, el selector de créditos múltiples y los avisos sean los
+/// por Reproduciendo (teléfono) y el panel de escritorio para que la
+/// comprobación del servidor, el selector de créditos múltiples y los avisos sean los
 /// mismos. [pushRoute] sustituye al `Navigator` raíz (el panel de escritorio
 /// lo apunta al navegador de contenido del shell, para que el perfil no tape
 /// la barra lateral). [setBusy] enciende y apaga el indicador de carga de quien llama;
@@ -32,12 +31,8 @@ Future<void> openArtistProfile(
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
 
-  final gate = remoteAccessGate(
-    hasServer: context.read<SettingsProvider>().hasDownloadServer,
-    isSignedIn: context.read<HeardyAuthProvider>().isReady,
-  );
-  if (gate != RemoteAccessGate.ok) {
-    snack(gate == RemoteAccessGate.noServer ? l10n.artistProfileNeedsServer : l10n.artistProfileNeedsLogin);
+  if (!context.read<SettingsProvider>().hasDownloadServer) {
+    snack(l10n.artistProfileNeedsServer);
     return;
   }
   final source = context.read<DownloadSource>();
@@ -51,17 +46,21 @@ Future<void> openArtistProfile(
   }
   setBusy(true);
   ExploreArtistHit? hit;
-  var failed = false;
+  String? failure;
   try {
     hit = await resolveArtistHit(name, source.exploreArtistSearch);
-  } catch (_) {
-    failed = true;
+  } catch (e) {
+    failure = switch (e) {
+      DownloadSourceException(kind: DownloadSourceErrorKind.unauthorized) => l10n.artistProfileNeedsLogin,
+      DownloadSourceException(kind: DownloadSourceErrorKind.quotaExceeded) => localizedFriendlyError(l10n, e).message,
+      _ => l10n.artistProfileUnavailable,
+    };
   } finally {
     if (isMounted()) setBusy(false);
   }
   if (!isMounted()) return;
   if (hit == null) {
-    snack(failed ? l10n.artistProfileUnavailable : l10n.artistProfileNotFound);
+    snack(failure ?? l10n.artistProfileNotFound);
     return;
   }
   final found = hit;

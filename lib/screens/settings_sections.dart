@@ -1,9 +1,11 @@
 part of 'settings_screen.dart';
 
 const _sectionIcons = {
+  SettingsSectionId.themes: Icons.style_outlined,
   SettingsSectionId.account: Icons.person_outline_rounded,
   SettingsSectionId.folderSync: Icons.folder_copy_outlined,
   SettingsSectionId.lanSync: Icons.wifi_tethering_rounded,
+  SettingsSectionId.guides: Icons.help_outline_rounded,
   SettingsSectionId.ignoredRecommendations: Icons.visibility_off_outlined,
   SettingsSectionId.statistics: Icons.bar_chart_rounded,
   SettingsSectionId.storage: Icons.storage_rounded,
@@ -18,9 +20,11 @@ const _sectionIcons = {
 };
 
 String _sectionLabel(AppLocalizations l10n, SettingsSectionId id) => switch (id) {
+      SettingsSectionId.themes => l10n.settingsSectionThemes,
       SettingsSectionId.account => l10n.settingsAccountSectionTitle,
       SettingsSectionId.folderSync => l10n.folderSyncSectionTitle,
       SettingsSectionId.lanSync => l10n.lanSyncSectionTitle,
+      SettingsSectionId.guides => l10n.guidesSectionTitle,
       SettingsSectionId.ignoredRecommendations => l10n.ignoredRecsSectionTitle,
       SettingsSectionId.statistics => l10n.statsSectionTitle,
       SettingsSectionId.storage => l10n.settingsSectionStorage,
@@ -35,9 +39,11 @@ String _sectionLabel(AppLocalizations l10n, SettingsSectionId id) => switch (id)
     };
 
 Widget _sectionBody(SettingsSectionId id) => switch (id) {
+      SettingsSectionId.themes => const ThemesSection(),
       SettingsSectionId.account => const _AccountSection(),
       SettingsSectionId.folderSync => const _FolderSyncSection(),
       SettingsSectionId.lanSync => const LanSyncSettingsSection(),
+      SettingsSectionId.guides => const _GuidesSection(),
       SettingsSectionId.ignoredRecommendations => const _IgnoredRecommendationsSection(),
       SettingsSectionId.statistics => const _StatisticsSection(),
       SettingsSectionId.storage => const _StorageSection(),
@@ -59,8 +65,87 @@ List<Widget> _sectionChildren(AppLocalizations l10n, SettingsSectionId id) => [
         _SectionTitle(_sectionLabel(l10n, id)),
         const SizedBox(height: 10),
       ],
-      KeyedSubtree(key: ValueKey(id), child: _sectionBody(id)),
+      KeyedSubtree(
+        key: ValueKey(id),
+        child: switch (_sectionGuideTarget(id)) {
+          null => _sectionBody(id),
+          final target => GuideTarget(target, child: _sectionBody(id)),
+        },
+      ),
     ];
+
+GuideTargetId? _sectionGuideTarget(SettingsSectionId id) => switch (id) {
+      SettingsSectionId.themes => GuideTargetId.settingsThemes,
+      SettingsSectionId.statistics => GuideTargetId.settingsStatistics,
+      SettingsSectionId.account => GuideTargetId.settingsAccount,
+      SettingsSectionId.folderSync => GuideTargetId.settingsFolderSync,
+      SettingsSectionId.lanSync => GuideTargetId.settingsLanSync,
+      SettingsSectionId.guides => GuideTargetId.settingsGuides,
+      SettingsSectionId.localLibrary => GuideTargetId.settingsLibrary,
+      _ => null,
+    };
+
+class _GuidesSection extends StatelessWidget {
+  const _GuidesSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final settings = context.watch<SettingsProvider>();
+    final skins = context.watch<SkinProvider?>();
+    return Material(
+      type: MaterialType.transparency,
+      child: Ink(
+        decoration: AppTheme.glassCard(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.guidesSectionBody, style: TextStyle(color: AppColors.ink(0.7), fontSize: 13)),
+            const SizedBox(height: 4),
+            for (final guide in skins?.skin.guides ?? const OriginalSkin().guides)
+              _GuideEntry(
+                guide: guide,
+                // Las de siempre las recuerda Ajustes, con cualquier tema.
+                completed: GuideId.values.any((id) => id.name == guide.key)
+                    ? settings.isGuideCompleted(guide.base)
+                    : skins?.isGuideCompleted(guide.key) ?? false,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GuideEntry extends StatelessWidget {
+  final SkinGuide guide;
+  final bool completed;
+  const _GuideEntry({required this.guide, required this.completed});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final description = guide.description(l10n);
+    return ListTile(
+      key: Key('guide_entry_${guide.key}'),
+      contentPadding: EdgeInsets.zero,
+      title: Text(
+        guide.title(l10n),
+        style: TextStyle(color: AppColors.onSurface, fontSize: 14, fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        completed ? '$description\n${l10n.guideCompleted}' : description,
+        style: TextStyle(color: AppColors.ink(0.6), fontSize: 12),
+      ),
+      trailing: Icon(
+        completed ? Icons.check_circle_outline_rounded : Icons.play_circle_outline_rounded,
+        color: AppColors.ink70,
+      ),
+      onTap: () => context.read<GuideController?>()?.startGuide(guide),
+    );
+  }
+}
 
 Future<void> _showSectionOrderSheet(BuildContext context) {
   final l10n = AppLocalizations.of(context)!;
@@ -117,8 +202,8 @@ Future<void> _showStartTabSheet(BuildContext context) {
           children: [
             Text(
               l10n.settingsStartTab,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
               ),
@@ -130,7 +215,7 @@ Future<void> _showStartTabSheet(BuildContext context) {
                 contentPadding: EdgeInsets.zero,
                 title: Text(
                   _startTabLabel(l10n, tab),
-                  style: const TextStyle(color: Colors.white),
+                  style: TextStyle(color: AppColors.onSurface),
                 ),
                 trailing: settings.startTab == tab
                     ? Icon(Icons.check_rounded, color: AppTheme.primaryLight)
@@ -227,7 +312,7 @@ class _StorageSection extends StatelessWidget {
                   Text(
                     l10n.settingsSpaceUsed,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.7),
+                      color: AppColors.ink(0.7),
                       fontSize: 13,
                     ),
                   ),
@@ -236,9 +321,9 @@ class _StorageSection extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 storage,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
+                style: TextStyle(
+                  color: AppColors.onSurface,
+                  fontFamily: AppTheme.displayFont, fontSize: 24,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -246,7 +331,7 @@ class _StorageSection extends StatelessWidget {
               Text(
                 l10n.settingsTotalDownloadedSongs,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.45),
+                  color: AppColors.ink(0.45),
                   fontSize: 12,
                 ),
               ),
@@ -265,16 +350,26 @@ class _AppearanceSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
     final l10n = AppLocalizations.of(context)!;
+    final skins = context.watch<SkinProvider?>();
+    // Null con el original: sólo él deja elegir colores y tipografía.
+    final skin = skins == null || skins.isOriginal ? null : skins.skin;
     return Container(
       decoration: AppTheme.glassCard(),
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (skin != null)
+            Text(
+              l10n.themesAppearanceNote(skin.name.of(context)),
+              key: const Key('appearance_skin_note'),
+              style: TextStyle(color: AppColors.ink(0.7), fontSize: 13),
+            )
+          else ...[
           Text(
             l10n.settingsThemeColor,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.7),
+              color: AppColors.ink(0.7),
               fontSize: 13,
             ),
           ),
@@ -287,7 +382,7 @@ class _AppearanceSection extends StatelessWidget {
               child: Material(
                 color: selected
                     ? AppTheme.primary.withValues(alpha: 0.2)
-                    : Colors.white.withValues(alpha: 0.04),
+                    : AppColors.ink(0.04),
                 borderRadius: BorderRadius.circular(12),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
@@ -307,7 +402,7 @@ class _AppearanceSection extends StatelessWidget {
                           child: Text(
                             settings.presetLabel(context, preset),
                             style: TextStyle(
-                              color: Colors.white,
+                              color: AppColors.onSurface,
                               fontWeight: selected
                                   ? FontWeight.w700
                                   : FontWeight.w500,
@@ -319,7 +414,7 @@ class _AppearanceSection extends StatelessWidget {
                             Icons.tune_rounded,
                             color: selected
                                 ? AppTheme.primaryLight
-                                : Colors.white.withValues(alpha: 0.4),
+                                : AppColors.ink(0.4),
                             size: 20,
                           )
                         else if (selected)
@@ -335,7 +430,7 @@ class _AppearanceSection extends StatelessWidget {
               ),
             );
           }),
-          const Divider(height: 24, color: Colors.white12),
+          Divider(height: 24, color: AppColors.divider),
           SwitchListTile(
             key: const Key('dynamic_now_playing_color_switch'),
             contentPadding: EdgeInsets.zero,
@@ -343,11 +438,11 @@ class _AppearanceSection extends StatelessWidget {
             value: settings.dynamicNowPlayingColor,
             title: Text(
               l10n.settingsDynamicNowPlayingColor,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              style: TextStyle(color: AppColors.onSurface, fontSize: 13),
             ),
             subtitle: Text(
               l10n.settingsDynamicNowPlayingColorBody,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 11),
             ),
             onChanged: settings.setDynamicNowPlayingColor,
           ),
@@ -356,32 +451,33 @@ class _AppearanceSection extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             title: Text(
               l10n.settingsAreaColors,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              style: TextStyle(color: AppColors.onSurface, fontSize: 13),
             ),
             subtitle: Text(
               l10n.settingsAreaColorsBody,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 11),
             ),
             trailing: Icon(
               Icons.chevron_right_rounded,
-              color: Colors.white.withValues(alpha: 0.4),
+              color: AppColors.ink(0.4),
             ),
             onTap: () => showAreaColorsSheet(context),
           ),
+          ],
           ListTile(
             key: const Key('text_style_entry'),
             contentPadding: EdgeInsets.zero,
             title: Text(
               l10n.settingsTextStyle,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              style: TextStyle(color: AppColors.onSurface, fontSize: 13),
             ),
             subtitle: Text(
               l10n.settingsTextStyleBody,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 11),
             ),
             trailing: Icon(
               Icons.chevron_right_rounded,
-              color: Colors.white.withValues(alpha: 0.4),
+              color: AppColors.ink(0.4),
             ),
             onTap: () => showTextStyleSheet(context),
           ),
@@ -390,28 +486,30 @@ class _AppearanceSection extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             title: Text(
               l10n.settingsNowPlayingLayout,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              style: TextStyle(color: AppColors.onSurface, fontSize: 13),
             ),
             subtitle: Text(
               l10n.settingsNowPlayingLayoutBody,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 11),
             ),
             trailing: Icon(
               Icons.chevron_right_rounded,
-              color: Colors.white.withValues(alpha: 0.4),
+              color: AppColors.ink(0.4),
             ),
             onTap: () => showNowPlayingLayoutSheet(context),
           ),
+          // Un tema con navegación propia trae ya sus secciones y su inicio.
+          if (skin == null || skin.navPages.isEmpty) ...[
           ListTile(
             key: const Key('nav_tab_order_entry'),
             contentPadding: EdgeInsets.zero,
             title: Text(
               l10n.settingsTabOrder,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              style: TextStyle(color: AppColors.onSurface, fontSize: 13),
             ),
             trailing: Icon(
               Icons.chevron_right_rounded,
-              color: Colors.white.withValues(alpha: 0.4),
+              color: AppColors.ink(0.4),
             ),
             onTap: () => _showTabOrderSheet(context),
           ),
@@ -420,18 +518,19 @@ class _AppearanceSection extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             title: Text(
               l10n.settingsStartTab,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              style: TextStyle(color: AppColors.onSurface, fontSize: 13),
             ),
             subtitle: Text(
               _startTabLabel(l10n, settings.startTab),
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 11),
             ),
             trailing: Icon(
               Icons.chevron_right_rounded,
-              color: Colors.white.withValues(alpha: 0.4),
+              color: AppColors.ink(0.4),
             ),
             onTap: () => _showStartTabSheet(context),
           ),
+          ],
         ],
       ),
     );
@@ -457,7 +556,7 @@ class _LanguageSection extends StatelessWidget {
               child: Material(
                 color: selected
                     ? AppTheme.primary.withValues(alpha: 0.2)
-                    : Colors.white.withValues(alpha: 0.04),
+                    : AppColors.ink(0.04),
                 borderRadius: BorderRadius.circular(12),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
@@ -471,7 +570,7 @@ class _LanguageSection extends StatelessWidget {
                       children: [
                         Icon(
                           Icons.language_rounded,
-                          color: selected ? AppTheme.primaryLight : Colors.white54,
+                          color: selected ? AppTheme.primaryLight : AppColors.ink54,
                           size: 20,
                         ),
                         const SizedBox(width: 12),
@@ -479,7 +578,7 @@ class _LanguageSection extends StatelessWidget {
                           child: Text(
                             settings.languageLabel(lang),
                             style: TextStyle(
-                              color: Colors.white,
+                              color: AppColors.onSurface,
                               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                             ),
                           ),
@@ -518,7 +617,7 @@ class _PlaylistOrderSection extends StatelessWidget {
               child: Text(
                 l10n.settingsCreatePlaylistsHint,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.45),
+                  color: AppColors.ink(0.45),
                 ),
               ),
             )
@@ -542,20 +641,20 @@ class _PlaylistOrderSection extends StatelessWidget {
                     index: index,
                     child: Icon(
                       Icons.drag_handle_rounded,
-                      color: Colors.white.withValues(alpha: 0.4),
+                      color: AppColors.ink(0.4),
                     ),
                   ),
                   title: Text(
                     p.name,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: AppColors.onSurface,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   trailing: Text(
                     '#${index + 1}',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.35),
+                      color: AppColors.ink(0.35),
                     ),
                   ),
                 );
@@ -618,7 +717,7 @@ class _LocalLibrarySection extends StatelessWidget {
               Text(
                 l10n.settingsImportFromFolder,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.7),
+                  color: AppColors.ink(0.7),
                   fontSize: 13,
                 ),
               ),
@@ -628,7 +727,7 @@ class _LocalLibrarySection extends StatelessWidget {
           Text(
             l10n.settingsImportFolderBody,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.ink(0.45),
               fontSize: 12,
               height: 1.4,
             ),
@@ -638,9 +737,9 @@ class _LocalLibrarySection extends StatelessWidget {
             width: double.infinity,
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.onSurface,
                 side: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.3),
+                  color: AppColors.ink(0.3),
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -676,11 +775,11 @@ class _IgnoredRecommendationsSection extends StatelessWidget {
         children: [
           Text(
             l10n.ignoredRecsSectionBody,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 12, height: 1.4),
+            style: TextStyle(color: AppColors.ink(0.45), fontSize: 12, height: 1.4),
           ),
           TextButton(
             key: const Key('ignored_recs_open'),
-            style: TextButton.styleFrom(alignment: Alignment.centerLeft, foregroundColor: Colors.white),
+            style: TextButton.styleFrom(alignment: Alignment.centerLeft, foregroundColor: AppColors.onSurface),
             onPressed: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const IgnoredRecommendationsScreen())),
             child: Text(l10n.ignoredRecsOpen(count)),
@@ -715,7 +814,7 @@ class _SearchSection extends StatelessWidget {
               Text(
                 l10n.settingsMaxResults,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.7),
+                  color: AppColors.ink(0.7),
                   fontSize: 13,
                 ),
               ),
@@ -725,7 +824,7 @@ class _SearchSection extends StatelessWidget {
           Text(
             l10n.settingsMaxResultsBody,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.ink(0.45),
               fontSize: 12,
               height: 1.4,
             ),
@@ -746,8 +845,8 @@ class _SearchSection extends StatelessWidget {
                 child: Text(
                   '${settings.maxSearchResults}',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: AppColors.onSurface,
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                   ),
@@ -782,10 +881,10 @@ class _AboutSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Heardy',
             style: TextStyle(
-              color: Colors.white,
+              color: AppColors.onSurface,
               fontWeight: FontWeight.bold,
               fontSize: 16,
             ),
@@ -794,7 +893,7 @@ class _AboutSection extends StatelessWidget {
           Text(
             l10n.settingsAboutBody,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.ink(0.45),
               fontSize: 13,
               height: 1.4,
             ),
@@ -805,7 +904,7 @@ class _AboutSection extends StatelessWidget {
           Text(
             l10n.settingsAboutExternalServices,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.35),
+              color: AppColors.ink(0.35),
               fontSize: 12,
               height: 1.4,
             ),
@@ -815,7 +914,7 @@ class _AboutSection extends StatelessWidget {
             Text(
               l10n.settingsAboutThirdParty,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.35),
+                color: AppColors.ink(0.35),
                 fontSize: 12,
                 height: 1.4,
               ),
@@ -826,8 +925,8 @@ class _AboutSection extends StatelessWidget {
             width: double.infinity,
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                foregroundColor: AppColors.onSurface,
+                side: BorderSide(color: AppColors.ink(0.3)),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 padding: const EdgeInsets.symmetric(vertical: 12),
               ),
@@ -838,6 +937,23 @@ class _AboutSection extends StatelessWidget {
               ),
             ),
           ),
+          if (Platform.isAndroid) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.onSurface,
+                  side: BorderSide(color: AppColors.ink(0.3)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                icon: const Icon(Icons.troubleshoot_rounded, size: 18),
+                label: Text(l10n.diagnosticsTitle, style: const TextStyle(fontWeight: FontWeight.w600)),
+                onPressed: () => showExitDiagnosticsSheet(context),
+              ),
+            ),
+          ],
         ],
       ),
     );

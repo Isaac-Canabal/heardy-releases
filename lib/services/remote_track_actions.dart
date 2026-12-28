@@ -1,11 +1,15 @@
 /// Qué hay que resolver antes de mostrar o accionar pistas remotas.
 enum RemoteAccessGate { ok, noServer, needsLogin }
 
-/// Descargar/escuchar exige servidor configurado y sesión; el resto de la app
-/// no, así que cada pantalla remota consulta esto en vez de ser un gate global.
-RemoteAccessGate remoteAccessGate({required bool hasServer, required bool isSignedIn}) {
+/// Explorar funciona sin cuenta; sólo un servidor anterior la exige, y eso no
+/// se sabe hasta que responde 401 ([loginRequired], `ExploreProvider`).
+RemoteAccessGate remoteAccessGate({
+  required bool hasServer,
+  required bool isSignedIn,
+  required bool loginRequired,
+}) {
   if (!hasServer) return RemoteAccessGate.noServer;
-  if (!isSignedIn) return RemoteAccessGate.needsLogin;
+  if (!isSignedIn && loginRequired) return RemoteAccessGate.needsLogin;
   return RemoteAccessGate.ok;
 }
 

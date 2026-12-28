@@ -12,6 +12,7 @@ import '../services/mix/mixer_labels.dart';
 import '../theme/app_theme.dart';
 import 'mix_editor_blocks.dart';
 import 'mix_waveform_painter.dart';
+import '../theme/app_colors.dart';
 
 String mixLayerLabel(AppLocalizations l10n, MixLayer layer) => switch (layer) {
       MixLayer.mix => l10n.editorLayerMix,
@@ -40,7 +41,8 @@ String mixEditProblemText(AppLocalizations l10n, MixPlanProblem p, {MixEditPlan?
   final i = p.segmentIndex;
   if (plan == null || i < 0 || i >= plan.segments.length) return text;
   final s = plan.segments[i];
-  return l10n.editorProblemAt('${mixBlockSentence(l10n, s, titles)} (${barTime(s.outBar, plan.tempoBpm)})', text);
+  final at = clockText(s.outBar * barSeconds(plan.tempoBpm) + s.outOffsetSec);
+  return l10n.editorProblemAt('${mixBlockSentence(l10n, s, titles)} ($at)', text);
 }
 
 /// Cuánto se cambió el tono, con palabras ("sin cambios", "2 más agudo").
@@ -53,7 +55,7 @@ String mixPitchText(AppLocalizations l10n, int v) => v == 0
 /// Volumen con signo para el texto pequeño ("+3.0").
 String signedDb(double db) => '${db > 0 ? '+' : ''}${db.toStringAsFixed(1)}';
 
-const _hint = TextStyle(color: Colors.white60, fontSize: 12);
+TextStyle get _hint => TextStyle(color: AppColors.ink60, fontSize: 12);
 
 /// El tono de cada canción, de −12 a +12, nombrada por su título.
 class MixPitchControls extends StatelessWidget {
@@ -87,7 +89,7 @@ class MixPitchControls extends StatelessWidget {
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(l10n.editorPitchTitle, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+      Text(l10n.editorPitchTitle, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
       const SizedBox(height: 6),
       row('a'),
       const SizedBox(height: 8),
@@ -128,8 +130,10 @@ class MixSegmentControls extends StatelessWidget {
   /// El usuario soltó el deslizador (cierra el paso de deshacer del arrastre).
   final VoidCallback? onLiveEnd;
 
-  /// Compases que mueve cada botón grande y cada botón pequeño.
-  static const bigStep = 4, smallStep = 1;
+  /// Compases que mueve cada botón grande; los pequeños mueven [smallStepSec]
+  /// segundos y los finos [fineStepSec] (se puede colocar un bloque en un segundo exacto).
+  static const bigStep = 4;
+  static const smallStepSec = 1.0, fineStepSec = 0.1;
 
   @override
   Widget build(BuildContext context) {
@@ -148,9 +152,9 @@ class MixSegmentControls extends StatelessWidget {
             child: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           ),
         );
-    Widget small(String keyTag, int delta, String label) => TextButton(
+    Widget bySeconds(String keyTag, double deltaSec, String label) => TextButton(
           key: Key('editor_move_$keyTag'),
-          onPressed: () => onPlan(moveSegment(plan, index, delta, bounds)),
+          onPressed: () => onPlan(moveSegmentBySeconds(plan, index, deltaSec, bounds)),
           child: Text(label),
         );
 
@@ -164,7 +168,7 @@ class MixSegmentControls extends StatelessWidget {
           Expanded(
             child: Text(mixBlockSentence(l10n, s, titles),
                 key: const Key('editor_block_title'),
-                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                style: TextStyle(color: AppColors.onSurface, fontSize: 16, fontWeight: FontWeight.w700)),
           ),
         ]),
         Text(mixBlockWhen(l10n, s, plan.tempoBpm), key: const Key('editor_block_when'), style: _hint.copyWith(fontSize: 13)),
@@ -175,8 +179,10 @@ class MixSegmentControls extends StatelessWidget {
           big('fwd_$bigStep', bigStep, l10n.editorMoveLater),
         ]),
         Wrap(spacing: 8, children: [
-          small('back_$smallStep', -smallStep, l10n.editorMoveSmallEarlier),
-          small('fwd_$smallStep', smallStep, l10n.editorMoveSmallLater),
+          bySeconds('back_1s', -smallStepSec, l10n.editorMoveSecEarlier),
+          bySeconds('fwd_1s', smallStepSec, l10n.editorMoveSecLater),
+          bySeconds('back_01s', -fineStepSec, l10n.editorMoveTenthEarlier),
+          bySeconds('fwd_01s', fineStepSec, l10n.editorMoveTenthLater),
         ]),
         Text(l10n.editorMoveHint(moveStepSeconds(bigStep, plan.tempoBpm).round().toString()), style: _hint),
         const SizedBox(height: 10),
@@ -206,7 +212,7 @@ class MixSegmentControls extends StatelessWidget {
         if (!canSplit) Padding(padding: const EdgeInsets.only(top: 4), child: Text(l10n.editorSplitHint, style: _hint)),
         const SizedBox(height: 10),
         Row(children: [
-          Expanded(child: Text(l10n.editorGain, style: const TextStyle(color: Colors.white))),
+          Expanded(child: Text(l10n.editorGain, style: TextStyle(color: AppColors.onSurface))),
           Text(l10n.editorGainDb(signedDb(s.gainDb)), key: const Key('editor_gain_db'), style: _hint.copyWith(fontSize: 11)),
         ]),
         Row(children: [
@@ -253,7 +259,7 @@ class MixBlockAdvancedControls extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final s = plan.segments[index];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(l10n.editorSegmentLayer, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+      Text(l10n.editorSegmentLayer, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
       Wrap(spacing: 8, children: [
         for (final layer in MixLayer.values)
           ChoiceChip(
@@ -264,7 +270,7 @@ class MixBlockAdvancedControls extends StatelessWidget {
           ),
       ]),
       const SizedBox(height: 8),
-      Text(l10n.editorSegmentSong, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+      Text(l10n.editorSegmentSong, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
       Wrap(spacing: 8, children: [
         for (final song in const ['a', 'b'])
           ChoiceChip(

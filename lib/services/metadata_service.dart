@@ -15,12 +15,17 @@ class ExtractedMetadata {
   final int durationSeconds;
   final String artPath; // '' if no embedded cover was found
 
+  /// Géneros leídos del archivo, sin interpretar: el escáner busca en ellos la
+  /// marca de Heardy Mixer. Vacío si no hubo lectura de etiquetas.
+  final List<String> genres;
+
   const ExtractedMetadata({
     required this.title,
     required this.artist,
     required this.album,
     required this.durationSeconds,
     required this.artPath,
+    this.genres = const [],
   });
 }
 
@@ -118,6 +123,7 @@ class MetadataService {
       album: album,
       durationSeconds: duration,
       artPath: artPath,
+      genres: tags?.genres ?? const [],
     );
   }
 

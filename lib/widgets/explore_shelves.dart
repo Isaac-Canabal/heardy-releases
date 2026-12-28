@@ -10,9 +10,11 @@ import '../providers/explore_provider.dart';
 import '../providers/followed_artists_provider.dart';
 import '../screens/heardy_mixer_screen.dart';
 import '../services/download_source.dart';
+import '../services/friendly_error.dart';
 import '../theme/app_theme.dart';
 import 'desktop_horizontal_scroller.dart';
 import 'skeleton_box.dart';
+import '../theme/app_colors.dart';
 
 const double kExploreGutter = 16;
 
@@ -32,8 +34,9 @@ class ExploreShelfHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Text(
       title,
-      style: const TextStyle(
-        color: Colors.white,
+      style: TextStyle(
+        color: AppColors.onSurface,
+        fontFamily: AppTheme.displayFont,
         fontSize: 20,
         fontWeight: FontWeight.w800,
         letterSpacing: -0.3,
@@ -81,7 +84,7 @@ class ExploreShelfFrame<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final data = state.data;
     if (data == null) {
-      if (state.hasError) return _withHeader(_ErrorRow(onRetry: onRetry));
+      if (state.hasError) return _withHeader(_ErrorRow(error: state.error!, onRetry: onRetry));
       return _withHeader(skeleton);
     }
     if (isEmpty(data)) {
@@ -102,22 +105,25 @@ class ExploreShelfFrame<T> extends StatelessWidget {
 }
 
 class _ErrorRow extends StatelessWidget {
+  final Object error;
   final VoidCallback onRetry;
-  const _ErrorRow({required this.onRetry});
+  const _ErrorRow({required this.error, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final e = error;
+    final rateLimited = e is DownloadSourceException && e.kind == DownloadSourceErrorKind.quotaExceeded;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: kExploreGutter),
       child: Row(
         children: [
-          Icon(Icons.cloud_off_rounded, size: 18, color: Colors.white.withValues(alpha: 0.4)),
+          Icon(Icons.cloud_off_rounded, size: 18, color: AppColors.ink(0.4)),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              l10n.exploreShelfError,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 13),
+              rateLimited ? localizedFriendlyError(l10n, e).message : l10n.exploreShelfError,
+              style: TextStyle(color: AppColors.ink(0.55), fontSize: 13),
             ),
           ),
           TextButton(
@@ -209,7 +215,7 @@ class ExploreSquareCard extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
+              style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w600, fontSize: 13),
             ),
             if (subtitle.isNotEmpty) ...[
               const SizedBox(height: 2),
@@ -217,7 +223,7 @@ class ExploreSquareCard extends StatelessWidget {
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 12),
+                style: TextStyle(color: AppColors.ink(0.45), fontSize: 12),
               ),
             ],
           ],
@@ -386,7 +392,7 @@ class ExploreTrackCard extends StatelessWidget {
                           key: Key('explore_track_more_${track.id}'),
                           tooltip: AppLocalizations.of(context)!.exploreTrackMoreTooltip,
                           visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.more_vert_rounded, color: Colors.white, size: 20),
+                          icon: Icon(Icons.more_vert_rounded, color: AppColors.onSurface, size: 20),
                           style: IconButton.styleFrom(backgroundColor: Colors.black45),
                           onPressed: () => _openMenu(context),
                         ),
@@ -400,14 +406,14 @@ class ExploreTrackCard extends StatelessWidget {
               track.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
+              style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w600, fontSize: 13),
             ),
             const SizedBox(height: 2),
             Text(
               track.artist,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 12),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 12),
             ),
           ],
         ),
@@ -492,7 +498,7 @@ class _QuickPickCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white.withValues(alpha: 0.05),
+      color: AppColors.ink(0.05),
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         key: Key('quick_pick_${song.id}'),
@@ -520,13 +526,13 @@ class _QuickPickCell extends StatelessWidget {
                       song.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
+                      style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                     Text(
                       song.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 12),
+                      style: TextStyle(color: AppColors.ink(0.45), fontSize: 12),
                     ),
                   ],
                 ),
@@ -583,7 +589,7 @@ class ExploreEmptyNote extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: kExploreGutter),
-      child: Text(text, style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 13)),
+      child: Text(text, style: TextStyle(color: AppColors.ink(0.45), fontSize: 13)),
     );
   }
 }
@@ -639,7 +645,7 @@ class ArtistAvatarsRow extends StatelessWidget {
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                style: TextStyle(color: AppColors.onSurface, fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -696,7 +702,7 @@ class ExploreRelatedArtistsRow extends StatelessWidget {
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                style: TextStyle(color: AppColors.onSurface, fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -730,9 +736,9 @@ class FollowArtistButton extends StatelessWidget {
     return OutlinedButton.icon(
       key: const Key('explore_artist_follow'),
       style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.white,
-        backgroundColor: following ? Colors.white.withValues(alpha: 0.12) : Colors.transparent,
-        side: BorderSide(color: Colors.white.withValues(alpha: following ? 0.2 : 0.5)),
+        foregroundColor: AppColors.onSurface,
+        backgroundColor: following ? AppColors.ink(0.12) : Colors.transparent,
+        side: BorderSide(color: AppColors.ink(following ? 0.2 : 0.5)),
       ),
       onPressed: () => following
           ? followed.unfollow(channelId)
@@ -762,8 +768,8 @@ class MoodChipsRow extends StatelessWidget {
         itemBuilder: (_, i) => ActionChip(
           key: Key('mood_chip_${moods[i].params}'),
           label: Text(moods[i].title),
-          labelStyle: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
-          backgroundColor: Colors.white.withValues(alpha: 0.08),
+          labelStyle: TextStyle(color: AppColors.onSurface, fontSize: 13, fontWeight: FontWeight.w600),
+          backgroundColor: AppColors.ink(0.08),
           side: BorderSide.none,
           shape: const StadiumBorder(),
           onPressed: () => onTap(moods[i]),
@@ -807,13 +813,13 @@ class ExploreHintCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15),
+                  style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700, fontSize: 15),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          Text(body, style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 13)),
+          Text(body, style: TextStyle(color: AppColors.ink(0.55), fontSize: 13)),
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: 12),
             FilledButton(

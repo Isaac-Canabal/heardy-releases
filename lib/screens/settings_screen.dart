@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/support_links.dart';
 import '../providers/auth_provider.dart';
 import '../providers/folder_sync_provider.dart';
+import '../providers/guide_controller.dart';
 import '../providers/music_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/sync_provider.dart';
@@ -27,12 +28,15 @@ import '../theme/nav_tabs.dart';
 import '../services/storage_service.dart';
 import '../l10n/app_localizations.dart';
 import '../widgets/max_width_center.dart';
+import 'settings_diagnostics_sheet.dart';
 import '../widgets/reorder_sheet.dart';
+import '../models/guide.dart';
 import '../models/nav_tab.dart';
 import '../models/statistics_data.dart';
 import '../services/share_image_service.dart';
 import '../services/statistics_service.dart';
 import '../widgets/area_colors_sheet.dart';
+import '../widgets/guide_target.dart';
 import '../widgets/now_playing_layout_sheet.dart';
 import '../widgets/text_style_sheet.dart';
 import '../widgets/color_picker_panel.dart';
@@ -41,6 +45,12 @@ import '../widgets/statistics_view.dart';
 import '../widgets/username_claim_sheet.dart';
 import '../services/friendly_error.dart';
 import '../services/app_log.dart';
+import '../theme/app_colors.dart';
+import '../providers/skin_provider.dart';
+import '../skins/original/original_skin.dart';
+import '../skins/skin.dart';
+import '../widgets/listening_today_link.dart';
+import 'themes_section.dart';
 
 part 'settings_sections.dart';
 
@@ -53,7 +63,7 @@ class SettingsScreen extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
 
     return SafeArea(
-      child: ListView(
+      child: GuideScrollArea(GuideAreaId.settings, child: ListView(
         padding: const EdgeInsets.fromLTRB(kScreenGutter, 16, kScreenGutter, 90),
         children: [
           // `Wrap`: con texto grande la acción baja de línea en vez de desbordar.
@@ -62,15 +72,15 @@ class SettingsScreen extends StatelessWidget {
             children: [
               Text(
                 l10n.settingsTitle,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 28,
+                style: TextStyle(
+                  color: AppColors.onSurface,
+                  fontFamily: AppTheme.displayFont, fontSize: 28,
                   fontWeight: FontWeight.w800,
                 ),
               ),
               TextButton.icon(
                 key: const Key('settings_reorder_sections'),
-                style: TextButton.styleFrom(foregroundColor: Colors.white70),
+                style: TextButton.styleFrom(foregroundColor: AppColors.ink70),
                 icon: const Icon(Icons.swap_vert_rounded, size: 18),
                 label: Text(l10n.settingsReorderSections),
                 onPressed: () => _showSectionOrderSheet(context),
@@ -84,7 +94,7 @@ class SettingsScreen extends StatelessWidget {
             ..._sectionChildren(l10n, id),
           ],
         ],
-      ),
+      )),
     );
   }
 }
@@ -115,15 +125,15 @@ class _SupportCard extends StatelessWidget {
         children: [
           Text(
             l10n.supportBody,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 12, height: 1.4),
+            style: TextStyle(color: AppColors.ink(0.45), fontSize: 12, height: 1.4),
           ),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                foregroundColor: AppColors.onSurface,
+                side: BorderSide(color: AppColors.ink(0.3)),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 padding: const EdgeInsets.symmetric(vertical: 12),
               ),
@@ -205,7 +215,17 @@ class _StatisticsSectionState extends State<_StatisticsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(l10n.statsSectionTitle),
+        Row(
+          children: [
+            Expanded(child: _SectionTitle(l10n.statsSectionTitle)),
+            TextButton.icon(
+              key: const Key('settings_open_statistics'),
+              onPressed: () => openStatistics(context),
+              icon: const Icon(Icons.insights_rounded, size: 18),
+              label: Text(l10n.statsOpenFull),
+            ),
+          ],
+        ),
         const SizedBox(height: 10),
         FutureBuilder<StatisticsData>(
           future: _future,
@@ -221,7 +241,7 @@ class _StatisticsSectionState extends State<_StatisticsSection> {
               trailing: data == null || data.isEmpty
                   ? null
                   : IconButton(
-                      icon: const Icon(Icons.ios_share_rounded, color: Colors.white54, size: 20),
+                      icon: Icon(Icons.ios_share_rounded, color: AppColors.ink54, size: 20),
                       onPressed: () => _share(context, data),
                     ),
             );
@@ -305,7 +325,7 @@ class _ShareStatsSheetState extends State<_ShareStatsSheet> {
         children: [
           Text(
             l10n.shareStatsSheetTitle,
-            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+            style: TextStyle(color: AppColors.onSurface, fontSize: 16, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 16),
           PeriodToggle(isWeek: _isWeek, onChanged: _changePeriod),
@@ -333,10 +353,10 @@ class _ShareStatsSheetState extends State<_ShareStatsSheet> {
             child: FilledButton.icon(
               onPressed: _sharing ? null : _share,
               icon: _sharing
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onSurface),
                     )
                   : const Icon(Icons.ios_share_rounded, size: 18),
               label: Text(l10n.shareStatsAction),
@@ -443,7 +463,7 @@ class _FolderSyncSectionState extends State<_FolderSyncSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.folderSyncBody, style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13)),
+          Text(l10n.folderSyncBody, style: TextStyle(color: AppColors.ink(0.7), fontSize: 13)),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -463,11 +483,11 @@ class _FolderSyncSectionState extends State<_FolderSyncSection> {
           ),
           if (status != null) ...[
             const SizedBox(height: 8),
-            Text(status, style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12)),
+            Text(status, style: TextStyle(color: AppColors.ink(0.6), fontSize: 12)),
           ],
           if (sync.otherDeviceSongs.isNotEmpty)
             TextButton(
-              style: TextButton.styleFrom(alignment: Alignment.centerLeft, foregroundColor: Colors.white),
+              style: TextButton.styleFrom(alignment: Alignment.centerLeft, foregroundColor: AppColors.onSurface),
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => const CloudLibraryScreen())),
               child: Text(l10n.folderSyncOtherSongs(sync.otherDeviceSongs.length)),
@@ -505,7 +525,7 @@ class _AccountSection extends StatelessWidget {
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(l10n.commonCancel)),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.syncDeleteMyData, style: const TextStyle(color: Colors.redAccent)),
+            child: Text(l10n.syncDeleteMyData, style: TextStyle(color: AppColors.danger)),
           ),
         ],
       ),
@@ -540,7 +560,7 @@ class _AccountSection extends StatelessWidget {
               Expanded(
                 child: Text(
                   signedIn ? l10n.settingsAccountSignedInAs(auth.email ?? '') : l10n.settingsAccountNotSignedIn,
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13),
+                  style: TextStyle(color: AppColors.ink(0.75), fontSize: 13),
                 ),
               ),
             ],
@@ -550,8 +570,8 @@ class _AccountSection extends StatelessWidget {
             width: double.infinity,
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                foregroundColor: AppColors.onSurface,
+                side: BorderSide(color: AppColors.ink(0.3)),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 padding: const EdgeInsets.symmetric(vertical: 12),
               ),
@@ -566,17 +586,17 @@ class _AccountSection extends StatelessWidget {
             ),
           ),
           if (signedIn) ...[
-            const Divider(height: 32, color: Colors.white12),
+            Divider(height: 32, color: AppColors.divider),
             Row(
               children: [
-                Icon(Icons.badge_outlined, color: Colors.white.withValues(alpha: 0.6), size: 18),
+                Icon(Icons.badge_outlined, color: AppColors.ink(0.6), size: 18),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     sync.account?.username != null
                         ? '@${sync.account!.username}'
                         : l10n.accountNoUsernameYet,
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13),
+                    style: TextStyle(color: AppColors.ink(0.75), fontSize: 13),
                   ),
                 ),
                 if (sync.account?.username == null)
@@ -594,11 +614,11 @@ class _AccountSection extends StatelessWidget {
             const SizedBox(height: 8),
             Row(
               children: [
-                Icon(Icons.people_alt_outlined, color: Colors.white.withValues(alpha: 0.6), size: 18),
+                Icon(Icons.people_alt_outlined, color: AppColors.ink(0.6), size: 18),
                 const SizedBox(width: 8),
                 Expanded(
                   child: TextButton(
-                    style: TextButton.styleFrom(alignment: Alignment.centerLeft, foregroundColor: Colors.white),
+                    style: TextButton.styleFrom(alignment: Alignment.centerLeft, foregroundColor: AppColors.onSurface),
                     onPressed: () async {
                       final username = await ensureUsername(context);
                       if (username == null || !context.mounted) return;
@@ -618,7 +638,7 @@ class _AccountSection extends StatelessWidget {
                       ? l10n.syncErrorLabel(sync.localizedLastError(l10n) ?? sync.lastError!)
                       : _formatLastSync(l10n, sync.lastSyncAt),
               style: TextStyle(
-                color: sync.lastError != null ? Colors.redAccent : Colors.white.withValues(alpha: 0.55),
+                color: sync.lastError != null ? AppColors.danger : AppColors.ink(0.55),
                 fontSize: 12,
               ),
             ),
@@ -628,8 +648,8 @@ class _AccountSection extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                      foregroundColor: AppColors.onSurface,
+                      side: BorderSide(color: AppColors.ink(0.3)),
                     ),
                     onPressed: sync.isSyncing
                         ? null
@@ -655,7 +675,7 @@ class _AccountSection extends StatelessWidget {
                   child: TextButton.icon(
                     style: TextButton.styleFrom(
                       alignment: Alignment.centerLeft,
-                      foregroundColor: Colors.white70,
+                      foregroundColor: AppColors.ink70,
                     ),
                     icon: const Icon(Icons.compare_arrows_rounded, size: 18),
                     onPressed: () => Navigator.of(context)
@@ -671,7 +691,7 @@ class _AccountSection extends StatelessWidget {
                   child: TextButton.icon(
                     style: TextButton.styleFrom(
                       alignment: Alignment.centerLeft,
-                      foregroundColor: Colors.white70,
+                      foregroundColor: AppColors.ink70,
                     ),
                     icon: const Icon(Icons.devices_rounded, size: 18),
                     onPressed: () => Navigator.of(context)
@@ -686,10 +706,10 @@ class _AccountSection extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               activeThumbColor: AppTheme.primaryLight,
               value: context.watch<SettingsProvider>().shareNowPlaying,
-              title: Text(l10n.presenceShareTitle, style: const TextStyle(color: Colors.white, fontSize: 13)),
+              title: Text(l10n.presenceShareTitle, style: TextStyle(color: AppColors.onSurface, fontSize: 13)),
               subtitle: Text(
                 l10n.presenceShareBody,
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11),
+                style: TextStyle(color: AppColors.ink(0.45), fontSize: 11),
               ),
               onChanged: (enabled) async {
                 final messenger = ScaffoldMessenger.of(context);
@@ -705,7 +725,7 @@ class _AccountSection extends StatelessWidget {
             const SizedBox(height: 4),
             TextButton(
               onPressed: () => _confirmDeleteData(context),
-              style: TextButton.styleFrom(foregroundColor: Colors.redAccent, alignment: Alignment.centerLeft),
+              style: TextButton.styleFrom(foregroundColor: AppColors.danger, alignment: Alignment.centerLeft),
               child: Text(l10n.syncDeleteMyData),
             ),
           ],
@@ -749,18 +769,18 @@ class _AudioEffectsSection extends StatelessWidget {
               value: settings.skipSilence,
               title: Text(
                 l10n.settingsSkipSilence,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+                style: TextStyle(color: AppColors.onSurface, fontSize: 13),
               ),
               subtitle: Text(
                 l10n.settingsSkipSilenceBody,
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11),
+                style: TextStyle(color: AppColors.ink(0.45), fontSize: 11),
               ),
               onChanged: (v) {
                 settings.setSkipSilence(v);
                 handler.setSkipSilence(v);
               },
             ),
-            const Divider(height: 24, color: Colors.white12),
+            Divider(height: 24, color: AppColors.divider),
           ],
           SwitchListTile(
             key: const Key('track_fade_switch'),
@@ -769,41 +789,41 @@ class _AudioEffectsSection extends StatelessWidget {
             value: settings.trackFade,
             title: Text(
               l10n.settingsTrackFade,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              style: TextStyle(color: AppColors.onSurface, fontSize: 13),
             ),
             subtitle: Text(
               l10n.settingsTrackFadeBody,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 11),
             ),
             onChanged: (v) {
               settings.setTrackFade(v);
               handler.setTrackFade(v);
             },
           ),
-          const Divider(height: 24, color: Colors.white12),
+          Divider(height: 24, color: AppColors.divider),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             activeThumbColor: AppTheme.primaryLight,
             value: fx.stabilizeEnabled,
-            title: Text(l10n.audioFxStabilizeTitle, style: const TextStyle(color: Colors.white, fontSize: 13)),
+            title: Text(l10n.audioFxStabilizeTitle, style: TextStyle(color: AppColors.onSurface, fontSize: 13)),
             subtitle: Text(
               l10n.audioFxStabilizeBody,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 11),
             ),
             onChanged: (enabled) => fx.setStabilizeEnabled(enabled),
           ),
-          const Divider(height: 24, color: Colors.white12),
-          ListTile(
+          Divider(height: 24, color: AppColors.divider),
+          GuideTarget(GuideTargetId.equalizer, child: ListTile(
             key: const Key('equalizer_tile'),
             contentPadding: EdgeInsets.zero,
-            title: Text(l10n.equalizerTitle, style: const TextStyle(color: Colors.white, fontSize: 13)),
+            title: Text(l10n.equalizerTitle, style: TextStyle(color: AppColors.onSurface, fontSize: 13)),
             subtitle: Text(
               fx.equalizerEnabled ? equalizerPresetLabel(l10n, fx.equalizerPreset) : l10n.equalizerSettingsBody,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 11),
             ),
-            trailing: const Icon(Icons.chevron_right, color: Colors.white54),
+            trailing: Icon(Icons.chevron_right, color: AppColors.ink54),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EqualizerScreen())),
-          ),
+          )),
         ],
       ),
     );
@@ -837,7 +857,7 @@ class _AppVersionLabelState extends State<_AppVersionLabel> {
     if (version == null) return const SizedBox.shrink();
     return Text(
       AppLocalizations.of(context)!.settingsAboutVersion(version),
-      style: TextStyle(color: Colors.white.withValues(alpha: 0.35), fontSize: 12),
+      style: TextStyle(color: AppColors.ink(0.35), fontSize: 12),
     );
   }
 }
@@ -986,8 +1006,8 @@ class _CustomThemeSheetState extends State<_CustomThemeSheet> {
               children: [
                 Text(
                   l10n.themeCustomizeTitle,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: AppColors.onSurface,
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                   ),
@@ -1016,10 +1036,10 @@ class _CustomThemeSheetState extends State<_CustomThemeSheet> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   activeThumbColor: _primary,
-                  title: Text(l10n.themeCombinedToggle, style: const TextStyle(color: Colors.white)),
+                  title: Text(l10n.themeCombinedToggle, style: TextStyle(color: AppColors.onSurface)),
                   subtitle: Text(
                     _combined ? l10n.themeCombinedOnHint : l10n.themeCombinedOffHint,
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
+                    style: TextStyle(color: AppColors.ink(0.5), fontSize: 12),
                   ),
                   value: _combined,
                   onChanged: (v) => setState(() => _combined = v),
@@ -1030,7 +1050,7 @@ class _CustomThemeSheetState extends State<_CustomThemeSheet> {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _primary,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppColors.onSurface,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
@@ -1065,7 +1085,7 @@ class _CustomThemeSheetState extends State<_CustomThemeSheet> {
       children: [
         Text(
           label,
-          style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
+          style: TextStyle(color: AppColors.ink(0.7), fontSize: 13),
         ),
         const SizedBox(height: 10),
         _buildSwatchGrid(color, set),
@@ -1128,7 +1148,7 @@ class _CustomThemeSheetState extends State<_CustomThemeSheet> {
             decoration: BoxDecoration(
               color: c,
               shape: BoxShape.circle,
-              border: isSelected ? Border.all(color: Colors.white, width: 2.5) : null,
+              border: isSelected ? Border.all(color: AppColors.onSurface, width: 2.5) : null,
               boxShadow: isSelected
                   ? [BoxShadow(color: c.withValues(alpha: 0.6), blurRadius: 8)]
                   : null,
@@ -1144,7 +1164,7 @@ class _CustomThemeSheetState extends State<_CustomThemeSheet> {
       width: 150,
       child: TextField(
         controller: controller,
-        style: const TextStyle(color: Colors.white, fontSize: 13),
+        style: TextStyle(color: AppColors.onSurface, fontSize: 13),
         decoration: const InputDecoration(isDense: true, hintText: '#RRGGBB'),
         onChanged: (value) {
           if (value.trim().replaceFirst('#', '').length != 6) return;

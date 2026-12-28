@@ -5,6 +5,9 @@ import '../l10n/app_localizations.dart';
 import '../models/song.dart';
 import '../providers/playlist_transitions_provider.dart';
 import '../screens/playlist_transitions_screen.dart';
+import '../models/guide.dart';
+import 'guide_target.dart';
+import '../theme/app_colors.dart';
 
 /// Entrada a las transiciones desde la pantalla de una playlist: un interruptor
 /// para encenderlas o apagarlas (lo guardado se conserva) y el camino a la
@@ -93,7 +96,7 @@ class _PlaylistTransitionsEntryState extends State<PlaylistTransitionsEntry> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Material(
-        color: Colors.white.withValues(alpha: 0.06),
+        color: AppColors.ink(0.06),
         borderRadius: BorderRadius.circular(14),
         child: Row(
           children: [
@@ -108,7 +111,7 @@ class _PlaylistTransitionsEntryState extends State<PlaylistTransitionsEntry> {
                     children: [
                       Icon(
                         Icons.blur_on_rounded,
-                        color: enabled ? Colors.tealAccent : Colors.white54,
+                        color: enabled ? AppColors.transition : AppColors.ink54,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -117,8 +120,8 @@ class _PlaylistTransitionsEntryState extends State<PlaylistTransitionsEntry> {
                           children: [
                             Text(
                               l10n.trEntryTitle,
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: AppColors.onSurface,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -130,8 +133,8 @@ class _PlaylistTransitionsEntryState extends State<PlaylistTransitionsEntry> {
                                         : l10n.trEntryOnSubtitle),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white60,
+                              style: TextStyle(
+                                color: AppColors.ink60,
                                 fontSize: 12,
                               ),
                             ),
@@ -140,25 +143,25 @@ class _PlaylistTransitionsEntryState extends State<PlaylistTransitionsEntry> {
                       ),
                       Text(
                         l10n.trEntryEdit,
-                        style: const TextStyle(
-                          color: Colors.tealAccent,
+                        style: TextStyle(
+                          color: AppColors.transition,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.chevron_right_rounded,
-                        color: Colors.tealAccent,
+                        color: AppColors.transition,
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-            Switch(
+            GuideTarget(GuideTargetId.transitionsSwitch, child: Switch(
               key: const Key('tr_entry_switch'),
               value: enabled,
               onChanged: _toggle,
-            ),
+            )),
             const SizedBox(width: 6),
           ],
         ),

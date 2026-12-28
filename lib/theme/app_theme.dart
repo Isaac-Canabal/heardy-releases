@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../providers/settings_provider.dart';
+import '../skins/skin_palette.dart';
+import 'app_colors.dart';
 import 'area_colors.dart';
 
 /// Visual design system for Heardy.
@@ -11,9 +13,35 @@ abstract final class AppTheme {
   static Color customSecondary = const Color(0xFF38BDF8);
   static bool customCombined = true;
 
-  static _Palette get _p => activePreset == AppThemePreset.custom
-      ? _customPalette(customPrimary, customSecondary, customCombined)
-      : _palettes[activePreset]!;
+  static _Palette get _p {
+    final skin = AppColors.skin;
+    return skin != null ? _skinPalette(skin) : _original;
+  }
+
+  static _Palette get _original {
+    return activePreset == AppThemePreset.custom
+        ? _customPalette(customPrimary, customSecondary, customCombined)
+        : _palettes[activePreset]!;
+  }
+
+  static _Palette _skinPalette(SkinPalette s) => _Palette(
+        primary: s.primary,
+        primaryLight: s.primaryLight,
+        playerAccent: s.playerAccent,
+        accent: s.accent,
+        accentPink: s.accentPink,
+        surface: s.surface,
+        surfaceLight: s.surfaceLight,
+        backgroundTop: s.backgroundTop,
+        backgroundMid: s.backgroundMid,
+        backgroundBottom: s.backgroundBottom,
+        primaryGradient: s.primaryGradient.length > 1 ? s.primaryGradient : [s.primary, s.primary],
+      );
+
+  static String? _displayFont;
+
+  /// Familia de los títulos de pantalla y de sección; null usa la del texto.
+  static String? get displayFont => _displayFont;
 
   static Color get primary => _p.primary;
   static Color get primaryLight => _p.primaryLight;
@@ -35,6 +63,10 @@ abstract final class AppTheme {
   static Color get surfaceLight => _p.surfaceLight;
   static Color get backgroundTop => _p.backgroundTop;
   static Color get backgroundBottom => _p.backgroundBottom;
+
+  /// El fondo del tema original, también mientras hay otro puesto.
+  static List<Color> get originalBackground =>
+      [_original.backgroundTop, _original.backgroundMid, _original.backgroundBottom];
 
   static LinearGradient get backgroundGradient => LinearGradient(
         begin: Alignment.topLeft,
@@ -71,11 +103,31 @@ abstract final class AppTheme {
   /// same title always maps to the same colors (D5), so a library without
   /// artwork doesn't render as a wall of identical tiles.
   static LinearGradient gradientForTitle(String title) {
+    final skin = AppColors.skin;
+    if (skin != null) return skinGradientForTitle(skin, title);
     final index = title.hashCode.abs() % _placeholderGradients.length;
     return LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: _placeholderGradients[index],
+    );
+  }
+
+  /// La misma idea con un tema puesto: variantes apagadas de su acento, para que
+  /// las canciones sin carátula no saquen los colores del original. Siempre lo
+  /// bastante oscuras para el icono blanco de encima.
+  @visibleForTesting
+  static LinearGradient skinGradientForTitle(SkinPalette skin, String title) {
+    final index = title.hashCode.abs() % 6;
+    final base = HSLColor.fromColor(skin.primary);
+    final hue = (base.hue + (index - 2.5) * 7) % 360;
+    final saturation = (base.saturation * 0.6).clamp(0.0, 0.5);
+    final light = 0.24 + index * 0.02;
+    Color tone(double l) => HSLColor.fromAHSL(1, hue, saturation, l).toColor();
+    return LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [tone(light + 0.06), tone(light - 0.06)],
     );
   }
 
@@ -85,41 +137,62 @@ abstract final class AppTheme {
         offset: const Offset(0, 8),
       );
 
-  static ThemeData dark({String? fontFamily}) {
+  static ThemeData dark({String? fontFamily}) => theme(fontFamily: fontFamily);
+
+  /// El tema de Material con los colores activos: los del original (siempre
+  /// oscuro) o los de `AppColors.skin`.
+  static ThemeData theme({String? fontFamily, String? displayFont}) {
+    _displayFont = displayFont;
+    final skin = AppColors.skin;
+    final onSurface = AppColors.onSurface;
+    final brightness = skin?.brightness ?? Brightness.dark;
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: brightness,
       scaffoldBackgroundColor: backgroundTop,
-      colorScheme: ColorScheme.dark(
-        primary: primary,
-        secondary: accent,
-        surface: surface,
-        onPrimary: Colors.white,
-        onSurface: Colors.white,
-      ),
+      colorScheme: brightness == Brightness.dark
+          ? ColorScheme.dark(
+              primary: primary,
+              secondary: accent,
+              surface: surface,
+              onPrimary: AppColors.onPrimary,
+              onSurface: onSurface,
+              error: skin?.danger ?? const Color(0xffcf6679),
+            )
+          : ColorScheme.light(
+              primary: primary,
+              secondary: accent,
+              surface: surface,
+              onPrimary: AppColors.onPrimary,
+              onSecondary: AppColors.onPrimary,
+              onSurface: onSurface,
+              error: skin?.danger ?? const Color(0xffb00020),
+            ),
+      iconTheme: skin == null ? null : IconThemeData(color: onSurface),
       fontFamily: fontFamily,
       appBarTheme: AppBarTheme(
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        foregroundColor: Colors.white,
+        foregroundColor: onSurface,
         backgroundColor: Colors.transparent,
         // Este estilo y el del SnackBar reemplazan el `DefaultTextStyle` en vez
         // de mezclarse con él, así que `fontFamily` no les llega desde el tema.
         titleTextStyle: TextStyle(
-          fontFamily: fontFamily,
-          color: Colors.white,
+          fontFamily: displayFont ?? fontFamily,
+          color: onSurface,
           fontSize: 22,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.3,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: surface.withValues(alpha: 0.95),
+        backgroundColor: (skin?.navigation ?? surface).withValues(alpha: 0.95),
         indicatorColor: primary.withValues(alpha: 0.25),
         labelTextStyle: WidgetStateProperty.all(
-          const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: skin == null ? null : onSurface),
         ),
+        iconTheme: skin == null ? null : WidgetStatePropertyAll(IconThemeData(color: onSurface)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -130,24 +203,32 @@ abstract final class AppTheme {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+          borderSide: BorderSide(color: AppColors.ink(0.08)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: primary, width: 1.5),
         ),
-        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.35)),
+        hintStyle: TextStyle(color: AppColors.ink(0.35)),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         backgroundColor: surfaceLight,
-        contentTextStyle: TextStyle(fontFamily: fontFamily, color: Colors.white),
+        contentTextStyle: TextStyle(fontFamily: fontFamily, color: onSurface),
         actionTextColor: primaryLight,
       ),
-      textTheme: const TextTheme(
-        bodyLarge: TextStyle(color: Colors.white),
-        bodyMedium: TextStyle(color: Color(0xFF94A3B8)),
+      // Material usa aquí `primary`, que en un tema es un relleno y como texto
+      // puede no leerse (el durazno de Gota sobre papel).
+      textButtonTheme: skin == null
+          ? null
+          : TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: primaryLight)),
+      outlinedButtonTheme: skin == null
+          ? null
+          : OutlinedButtonThemeData(style: OutlinedButton.styleFrom(foregroundColor: primaryLight)),
+      textTheme: TextTheme(
+        bodyLarge: TextStyle(color: onSurface),
+        bodyMedium: TextStyle(color: skin == null ? const Color(0xFF94A3B8) : AppColors.ink70),
       ),
     );
   }
@@ -238,7 +319,7 @@ abstract final class AppTheme {
         border: Border.all(
           color: highlighted
               ? primary.withValues(alpha: 0.55)
-              : Colors.white.withValues(alpha: 0.07),
+              : AppColors.ink(0.07),
           width: highlighted ? 1.5 : 1,
         ),
         boxShadow: highlighted ? [cardGlow] : const [],
@@ -247,7 +328,7 @@ abstract final class AppTheme {
   static BoxDecoration playlistCard() => BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         color: surfaceLight.withValues(alpha: 0.65),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        border: Border.all(color: AppColors.ink(0.06)),
       );
 
   static Widget gradientButton({
@@ -258,7 +339,7 @@ abstract final class AppTheme {
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: onPressed != null ? primaryGradient : null,
-        color: onPressed == null ? Colors.grey.shade800 : null,
+        color: onPressed == null ? (AppColors.skin == null ? Colors.grey.shade800 : AppColors.ink(0.16)) : null,
         borderRadius: BorderRadius.circular(14),
         boxShadow: onPressed != null
             ? [

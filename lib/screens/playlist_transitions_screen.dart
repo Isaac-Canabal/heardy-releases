@@ -9,6 +9,9 @@ import '../services/transition/transition_labels.dart';
 import '../theme/app_theme.dart';
 import '../widgets/max_width_center.dart';
 import 'pair_transition_editor_screen.dart';
+import '../models/guide.dart';
+import '../widgets/guide_target.dart';
+import '../theme/app_colors.dart';
 
 /// Las canciones de una playlist en orden y, entre cada dos, el estado de su
 /// transición. Tocar una transición abre su editor; "Preparar toda la
@@ -102,9 +105,9 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
                   child: Row(
                     children: [
                       IconButton(
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.arrow_back_rounded,
-                          color: Colors.white,
+                          color: AppColors.onSurface,
                         ),
                         onPressed: () => Navigator.of(context).maybePop(),
                       ),
@@ -116,9 +119,9 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
                               l10n.trScreenTitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 26,
+                              style: TextStyle(
+                                color: AppColors.onSurface,
+                                fontFamily: AppTheme.displayFont, fontSize: 26,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -126,7 +129,7 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
                               widget.playlistName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Colors.white54),
+                              style: TextStyle(color: AppColors.ink54),
                             ),
                           ],
                         ),
@@ -142,11 +145,11 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
                             child: Text(
                               l10n.trScreenNeedTwo,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white70),
+                              style: TextStyle(color: AppColors.ink70),
                             ),
                           ),
                         )
-                      : ListView(
+                      : GuideScrollArea(GuideAreaId.transitions, child: ListView(
                           padding: const EdgeInsets.only(bottom: 24),
                           children: [
                             _enabledCard(l10n, prov, enabled),
@@ -163,10 +166,12 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
                             for (var i = 0; i < widget.songs.length; i++) ...[
                               _songRow(l10n, prov, i),
                               if (i < pairs.length)
-                                _pairRow(l10n, pairs[i], canUse && !running),
+                                i == 0
+                                    ? GuideTarget(GuideTargetId.transitionsPair, child: _pairRow(l10n, pairs[i], canUse && !running))
+                                    : _pairRow(l10n, pairs[i], canUse && !running),
                             ],
                           ],
-                        ),
+                        )),
                 ),
               ],
             ),
@@ -180,7 +185,7 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
     key: key,
     padding: const EdgeInsets.fromLTRB(kScreenGutter, 6, kScreenGutter, 6),
     child: Material(
-      color: Colors.white.withValues(alpha: 0.06),
+      color: AppColors.ink(0.06),
       borderRadius: BorderRadius.circular(14),
       child: Padding(padding: const EdgeInsets.all(12), child: child),
     ),
@@ -196,7 +201,7 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
     ),
     child: Text(
       text,
-      style: const TextStyle(color: Colors.white54, fontSize: 12),
+      style: TextStyle(color: AppColors.ink54, fontSize: 12),
     ),
   );
 
@@ -214,8 +219,8 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
             contentPadding: EdgeInsets.zero,
             title: Text(
               l10n.trEntryTitle,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontWeight: FontWeight.w700,
                 fontSize: 17,
               ),
@@ -226,7 +231,7 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
                   : (prov.preparedCount(widget.playlistId) == 0
                         ? l10n.trEntryOnEmptySubtitle
                         : l10n.trEntryOnSubtitle),
-              style: const TextStyle(color: Colors.white60),
+              style: TextStyle(color: AppColors.ink60),
             ),
             value: enabled,
             onChanged: (v) => prov.setEnabled(widget.playlistId, v),
@@ -235,7 +240,7 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
             Text(
               l10n.trScreenOffBanner,
               key: const Key('tr_off_banner'),
-              style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+              style: TextStyle(color: AppColors.caution, fontSize: 12),
             ),
         ],
       ),
@@ -256,7 +261,7 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
             Text(
               l10n.trPreparing(prov.autoFillDone, prov.autoFillTotal),
               key: const Key('tr_progress_text'),
-              style: const TextStyle(color: Colors.white),
+              style: TextStyle(color: AppColors.onSurface),
             ),
             const SizedBox(height: 8),
             LinearProgressIndicator(
@@ -274,16 +279,16 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
               ),
             ),
           ] else ...[
-            FilledButton.icon(
+            GuideTarget(GuideTargetId.transitionsPrepareAll, child: FilledButton.icon(
               key: const Key('tr_prepare_all'),
               onPressed: canUse ? _prepare : null,
               icon: const Icon(Icons.auto_awesome_rounded),
               label: Text(l10n.trPrepareAll),
-            ),
+            )),
             const SizedBox(height: 8),
             Text(
               l10n.trPrepareAllHint,
-              style: const TextStyle(color: Colors.white54, fontSize: 12),
+              style: TextStyle(color: AppColors.ink54, fontSize: 12),
             ),
           ],
         ],
@@ -294,7 +299,7 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
   Widget _summaryCard(AppLocalizations l10n, AutoFillReport r) {
     Widget line(String t) => Padding(
       padding: const EdgeInsets.only(bottom: 2),
-      child: Text(t, style: const TextStyle(color: Colors.white70)),
+      child: Text(t, style: TextStyle(color: AppColors.ink70)),
     );
     return _box(
       Column(
@@ -302,8 +307,8 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
         children: [
           Text(
             l10n.trSummaryTitle,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: AppColors.onSurface,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -333,23 +338,23 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
       dense: true,
       leading: CircleAvatar(
         radius: 14,
-        backgroundColor: Colors.white12,
+        backgroundColor: AppColors.divider,
         child: Text(
           '${i + 1}',
-          style: const TextStyle(color: Colors.white, fontSize: 12),
+          style: TextStyle(color: AppColors.onSurface, fontSize: 12),
         ),
       ),
       title: Text(
         _title(s),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: Colors.white),
+        style: TextStyle(color: AppColors.onSurface),
       ),
       subtitle: Text(
         info == null ? s.artist : '${s.artist} · $info',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: Colors.white54),
+        style: TextStyle(color: AppColors.ink54),
       ),
     );
   }
@@ -359,9 +364,9 @@ class _PlaylistTransitionsScreenState extends State<PlaylistTransitionsScreen> {
     final unavailable = kind == PairStateKind.unavailable;
     final color = switch (kind) {
       PairStateKind.custom => Colors.lightBlueAccent,
-      PairStateKind.auto => Colors.tealAccent,
-      PairStateKind.disabled => Colors.orangeAccent,
-      _ => Colors.white38,
+      PairStateKind.auto => AppColors.transition,
+      PairStateKind.disabled => AppColors.warning,
+      _ => AppColors.ink38,
     };
     return Padding(
       padding: const EdgeInsets.symmetric(

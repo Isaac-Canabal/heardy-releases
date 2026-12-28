@@ -2,6 +2,8 @@ package com.heardy.app
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -13,9 +15,32 @@ class MainActivity: AudioServiceActivity() {
     private val waveformExecutor = Executors.newSingleThreadExecutor()
     // El Mix DJ decodifica y codifica en serie, fuera del hilo principal.
     private val mixExecutor = Executors.newSingleThreadExecutor()
+    // Copiar lo que otra app comparte puede tardar: va en su propio hilo.
+    private val incomingExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    // El intent de audio aún sin leer. Dart lo pide una sola vez y se descarta.
+    private var pendingIncoming: Intent? = null
+    private var incomingChannel: MethodChannel? = null
     private val volumeLeveler = VolumeLeveler()
     private val multicastLock by lazy { MulticastLockHolder(this) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Una activity recreada o restaurada desde recientes conserva el intent
+        // viejo: solo cuenta el que de verdad arrancó la app.
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromHistory && IncomingAudio.isIncoming(intent)) {
+            pendingIncoming = intent
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (IncomingAudio.isIncoming(intent)) {
+            pendingIncoming = intent
+            incomingChannel?.invokeMethod("pending", null)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -30,6 +55,18 @@ class MainActivity: AudioServiceActivity() {
                         volumeLeveler.disable()
                         result.success(null)
                     }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "heardy/diagnostics")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "exitReasons" -> try {
+                        result.success(ExitDiagnostics.read(applicationContext))
+                    } catch (e: Exception) {
+                        result.error("unavailable", e.javaClass.simpleName, null)
+                    }
+                    "openBatterySettings" -> result.success(ExitDiagnostics.openBatterySettings(this))
                     else -> result.notImplemented()
                 }
             }
@@ -68,6 +105,29 @@ class MainActivity: AudioServiceActivity() {
                     }
                 }
             }
+        incomingChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "heardy/incoming_audio").also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method != "takePending") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val pending = pendingIncoming
+                pendingIncoming = null
+                if (pending == null) {
+                    result.success(emptyList<Map<String, String>>())
+                    return@setMethodCallHandler
+                }
+                val appContext = applicationContext
+                incomingExecutor.execute {
+                    val files = try {
+                        IncomingAudio.resolve(appContext, IncomingAudio.uris(pending))
+                    } catch (e: Exception) {
+                        emptyList<Map<String, String>>()
+                    }
+                    mainHandler.post { result.success(files) }
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "heardy/mix")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -114,6 +174,7 @@ class MainActivity: AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        incomingExecutor.shutdown()
         mixExecutor.shutdown()
         waveformExecutor.shutdown()
         volumeLeveler.disable()

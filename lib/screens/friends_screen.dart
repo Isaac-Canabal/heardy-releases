@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import 'friend_profile_screen.dart';
 import '../services/friendly_error.dart';
 import '../services/input_sanitizer.dart';
+import '../theme/app_colors.dart';
 
 /// Ruta empujada, no una sexta pestaña — misma decisión, y por la misma
 /// razón, que la Etapa 11 tomó para la lista de espera de importaciones (ver
@@ -138,7 +139,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
               ? const Center(child: CircularProgressIndicator())
               : _error != null
                   ? Center(
-                      child: Text(_error!, style: const TextStyle(color: Colors.white70)),
+                      child: Text(_error!, style: TextStyle(color: AppColors.ink70)),
                     )
                   : RefreshIndicator(
                       onRefresh: _load,
@@ -161,7 +162,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           Text(
                             l10n.friendsNoPushNotice,
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 12),
+                            style: TextStyle(color: AppColors.ink(0.4), fontSize: 12),
                           ),
                         ],
                       ),
@@ -183,7 +184,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
               Expanded(
                 child: TextField(
                   controller: _searchController,
-                  style: const TextStyle(color: Colors.white),
+                  style: TextStyle(color: AppColors.onSurface),
                   decoration: InputDecoration(hintText: l10n.friendsSearchHint, prefixText: '@'),
                   onSubmitted: (_) => _search(),
                 ),
@@ -197,7 +198,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
           ),
           if (_searchError != null) ...[
             const SizedBox(height: 8),
-            Text(_searchError!, style: const TextStyle(color: Colors.redAccent, fontSize: 13)),
+            Text(_searchError!, style: TextStyle(color: AppColors.danger, fontSize: 13)),
           ],
           if (_searchResult != null) ...[
             const SizedBox(height: 12),
@@ -215,10 +216,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
         action = const SizedBox.shrink();
         break;
       case UserRelation.friend:
-        action = const Icon(Icons.check_circle_rounded, color: Colors.greenAccent, size: 20);
+        action = Icon(Icons.check_circle_rounded, color: AppColors.success, size: 20);
         break;
       case UserRelation.pendingOutgoing:
-        action = Text(l10n.friendsCancel, style: const TextStyle(color: Colors.white54));
+        action = Text(l10n.friendsCancel, style: TextStyle(color: AppColors.ink54));
         break;
       case UserRelation.pendingIncoming:
         action = Text(l10n.friendsAccept, style: TextStyle(color: AppTheme.primaryLight));
@@ -232,7 +233,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     }
     return Row(
       children: [
-        Expanded(child: Text('@${result.username}', style: const TextStyle(color: Colors.white))),
+        Expanded(child: Text('@${result.username}', style: TextStyle(color: AppColors.onSurface))),
         action,
       ],
     );
@@ -242,17 +243,17 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final incoming = friends?.incoming ?? const [];
     final outgoing = friends?.outgoing ?? const [];
     if (incoming.isEmpty && outgoing.isEmpty) {
-      return [Center(child: Text(l10n.friendsEmpty, style: const TextStyle(color: Colors.white54)))];
+      return [Center(child: Text(l10n.friendsEmpty, style: TextStyle(color: AppColors.ink54)))];
     }
     return [
       for (final entry in incoming)
         _requestTile(entry.username, trailing: [
           IconButton(
-            icon: const Icon(Icons.check_rounded, color: Colors.greenAccent),
+            icon: Icon(Icons.check_rounded, color: AppColors.success),
             onPressed: () => _accept(entry.username),
           ),
           IconButton(
-            icon: const Icon(Icons.close_rounded, color: Colors.redAccent),
+            icon: Icon(Icons.close_rounded, color: AppColors.danger),
             onPressed: () => _rejectOrCancel(entry.username),
           ),
         ]),
@@ -266,7 +267,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   Widget _requestTile(String username, {required List<Widget> trailing}) {
     return ListTile(
       leading: const CircleAvatar(child: Icon(Icons.person_rounded)),
-      title: Text('@$username', style: const TextStyle(color: Colors.white)),
+      title: Text('@$username', style: TextStyle(color: AppColors.onSurface)),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: trailing),
     );
   }
@@ -274,19 +275,19 @@ class _FriendsScreenState extends State<FriendsScreen> {
   List<Widget> _buildFriendsList(AppLocalizations l10n, FriendsList? friends) {
     final list = friends?.friends ?? const [];
     if (list.isEmpty) {
-      return [Center(child: Text(l10n.friendsEmpty, style: const TextStyle(color: Colors.white54)))];
+      return [Center(child: Text(l10n.friendsEmpty, style: TextStyle(color: AppColors.ink54)))];
     }
     return [
       for (final entry in list)
         ListTile(
           leading: const CircleAvatar(child: Icon(Icons.person_rounded)),
-          title: Text('@${entry.username}', style: const TextStyle(color: Colors.white)),
+          title: Text('@${entry.username}', style: TextStyle(color: AppColors.onSurface)),
           subtitle: Text(
             entry.nowPlaying ?? l10n.friendsNoActivity,
-            style: TextStyle(color: entry.nowPlaying != null ? AppTheme.primaryLight : Colors.white38),
+            style: TextStyle(color: entry.nowPlaying != null ? AppTheme.primaryLight : AppColors.ink38),
           ),
           trailing: IconButton(
-            icon: const Icon(Icons.person_remove_outlined, color: Colors.white38),
+            icon: Icon(Icons.person_remove_outlined, color: AppColors.ink38),
             onPressed: () => _remove(entry.username),
           ),
           onTap: () => Navigator.of(context).push(

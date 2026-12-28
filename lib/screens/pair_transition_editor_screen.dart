@@ -20,6 +20,7 @@ import '../widgets/transition_editor_logic.dart';
 import '../widgets/transition_lane_view.dart';
 import '../widgets/transition_preview_loop.dart';
 import '../widgets/transition_preview_player.dart';
+import '../theme/app_colors.dart';
 
 /// Editor de la transición de UN par de canciones: dos ondas ampliadas sobre la
 /// mezcla (la que sale arriba, la que entra abajo) con su escala en dB, la
@@ -442,7 +443,7 @@ class _PairTransitionEditorScreenState
         children: [
           IconButton(
             key: const Key('tr_close'),
-            icon: const Icon(Icons.close_rounded, color: Colors.white),
+            icon: Icon(Icons.close_rounded, color: AppColors.onSurface),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           Expanded(
@@ -450,8 +451,8 @@ class _PairTransitionEditorScreenState
               l10n.trEditorTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
               ),
@@ -462,12 +463,12 @@ class _PairTransitionEditorScreenState
               key: const Key('tr_undo'),
               tooltip: l10n.trUndo,
               icon: const Icon(Icons.undo_rounded),
-              color: Colors.white,
+              color: AppColors.onSurface,
               onPressed: _history.canUndo ? _undo : null,
             ),
             PopupMenuButton<String>(
               key: const Key('tr_menu'),
-              icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+              icon: Icon(Icons.more_vert_rounded, color: AppColors.onSurface),
               onSelected: (v) {
                 if (v == 'auto') _resetToAuto();
               },
@@ -497,7 +498,7 @@ class _PairTransitionEditorScreenState
               Text(
                 transitionErrorText(l10n, err),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70),
+                style: TextStyle(color: AppColors.ink70),
               ),
               const SizedBox(height: 12),
               OutlinedButton(
@@ -516,7 +517,7 @@ class _PairTransitionEditorScreenState
         children: [
           const CircularProgressIndicator(),
           const SizedBox(height: 12),
-          Text(l10n.trAnalyzing, style: const TextStyle(color: Colors.white70)),
+          Text(l10n.trAnalyzing, style: TextStyle(color: AppColors.ink70)),
         ],
       ),
     );
@@ -526,7 +527,7 @@ class _PairTransitionEditorScreenState
     key: key,
     padding: const EdgeInsets.fromLTRB(kScreenGutter, 6, kScreenGutter, 6),
     child: Material(
-      color: Colors.white.withValues(alpha: 0.06),
+      color: AppColors.ink(0.06),
       borderRadius: BorderRadius.circular(14),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -538,8 +539,8 @@ class _PairTransitionEditorScreenState
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   title,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: AppColors.onSurface,
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
@@ -578,8 +579,8 @@ class _PairTransitionEditorScreenState
         contentPadding: EdgeInsets.zero,
         title: Text(
           l10n.trPairEnabledTitle,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: AppColors.onSurface,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -588,7 +589,7 @@ class _PairTransitionEditorScreenState
           child: Text(
             on ? l10n.trPairEnabledOnSub : l10n.trPairEnabledOffSub,
             key: const Key('tr_pair_enabled_sub'),
-            style: const TextStyle(color: Colors.white54, fontSize: 12),
+            style: TextStyle(color: AppColors.ink54, fontSize: 12),
           ),
         ),
         value: on,
@@ -615,7 +616,7 @@ class _PairTransitionEditorScreenState
             Text(
               l10n.trUnsaved,
               key: const Key('tr_unsaved'),
-              style: const TextStyle(color: Colors.amberAccent),
+              style: TextStyle(color: AppColors.caution),
             ),
         ],
       ),
@@ -644,7 +645,7 @@ class _PairTransitionEditorScreenState
             ? l10n.trPresetCustom
             : transitionPresetDescription(l10n, id),
         key: const Key('tr_preset_desc'),
-        style: const TextStyle(color: Colors.white70),
+        style: TextStyle(color: AppColors.ink70),
       ),
       if (_analysis!.suggestion.keysCompatible != null) ...[
         const SizedBox(height: 4),
@@ -652,7 +653,7 @@ class _PairTransitionEditorScreenState
           _analysis!.suggestion.keysCompatible!
               ? l10n.trKeysCompatible
               : l10n.trKeysClash,
-          style: const TextStyle(color: Colors.white54, fontSize: 12),
+          style: TextStyle(color: AppColors.ink54, fontSize: 12),
         ),
       ],
     ]);
@@ -703,8 +704,8 @@ class _PairTransitionEditorScreenState
                 outgoing ? l10n.trLaneOut(title) : l10n.trLaneIn(title),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: AppColors.onSurface,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -712,7 +713,7 @@ class _PairTransitionEditorScreenState
             if (info != null)
               Text(
                 info,
-                style: const TextStyle(color: Colors.white54, fontSize: 12),
+                style: TextStyle(color: AppColors.ink54, fontSize: 12),
               ),
           ],
         ),
@@ -761,7 +762,7 @@ class _PairTransitionEditorScreenState
               tooltip: l10n.trNudgeEarlier,
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.chevron_left_rounded),
-              color: Colors.white,
+              color: AppColors.onSurface,
               onPressed: () => _nudge(outgoing, -0.01),
             ),
             Expanded(
@@ -771,7 +772,7 @@ class _PairTransitionEditorScreenState
                     : l10n.trInStarts(timeWithTenths(start)),
                 key: Key(outgoing ? 'tr_out_time' : 'tr_in_time'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
+                style: TextStyle(color: AppColors.ink70, fontSize: 13),
               ),
             ),
             IconButton(
@@ -779,7 +780,7 @@ class _PairTransitionEditorScreenState
               tooltip: l10n.trNudgeLater,
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.chevron_right_rounded),
-              color: Colors.white,
+              color: AppColors.onSurface,
               onPressed: () => _nudge(outgoing, 0.01),
             ),
           ],
@@ -788,7 +789,7 @@ class _PairTransitionEditorScreenState
           Text(
             limit == LaneLimit.start ? l10n.trLimitStart : l10n.trLimitEnd,
             key: Key(outgoing ? 'tr_limit_out' : 'tr_limit_in'),
-            style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+            style: TextStyle(color: AppColors.caution, fontSize: 12),
           ),
       ],
     );
@@ -803,7 +804,7 @@ class _PairTransitionEditorScreenState
     return _card(l10n.trPositionTitle, [
       Text(
         l10n.trPositionHint,
-        style: const TextStyle(color: Colors.white54, fontSize: 12),
+        style: TextStyle(color: AppColors.ink54, fontSize: 12),
       ),
       const SizedBox(height: 8),
       _laneBlock(l10n, a, d, outgoing: true),
@@ -817,7 +818,7 @@ class _PairTransitionEditorScreenState
           children: [
             Text(
               l10n.trSnapTitle,
-              style: const TextStyle(color: Colors.white70),
+              style: TextStyle(color: AppColors.ink70),
             ),
             for (final (s, label) in [
               (TransitionSnap.bar, l10n.trSnapBar),
@@ -838,7 +839,7 @@ class _PairTransitionEditorScreenState
         dense: true,
         title: Text(
           l10n.trShowBands,
-          style: const TextStyle(color: Colors.white70, fontSize: 13),
+          style: TextStyle(color: AppColors.ink70, fontSize: 13),
         ),
         value: _showBands,
         onChanged: (v) => setState(() => _showBands = v),
@@ -899,17 +900,17 @@ class _PairTransitionEditorScreenState
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(
+            Icon(
               Icons.info_outline_rounded,
               size: 16,
-              color: Colors.amberAccent,
+              color: AppColors.caution,
             ),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 why,
                 key: const Key('tr_grid_reason'),
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
+                style: TextStyle(color: AppColors.ink70, fontSize: 12),
               ),
             ),
           ],
@@ -969,19 +970,19 @@ class _PairTransitionEditorScreenState
               Expanded(
                 child: Text(
                   transitionShapeGroupTitle(l10n, g),
-                  style: const TextStyle(color: Colors.white70),
+                  style: TextStyle(color: AppColors.ink70),
                 ),
               ),
               Text(
                 id == null
                     ? l10n.trStateCustom
                     : transitionShapeName(l10n, g, id),
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: AppColors.onSurface,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const Icon(Icons.arrow_drop_down_rounded, color: Colors.white70),
+              Icon(Icons.arrow_drop_down_rounded, color: AppColors.ink70),
             ],
           ),
         ),
@@ -991,7 +992,7 @@ class _PairTransitionEditorScreenState
     return Padding(
       padding: const EdgeInsets.fromLTRB(kScreenGutter, 6, kScreenGutter, 6),
       child: Material(
-        color: Colors.white.withValues(alpha: 0.06),
+        color: AppColors.ink(0.06),
         borderRadius: BorderRadius.circular(14),
         child: Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -999,14 +1000,14 @@ class _PairTransitionEditorScreenState
             key: const Key('tr_curves_tile'),
             title: Text(
               l10n.trCurvesTitle,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
               ),
             ),
-            iconColor: Colors.white70,
-            collapsedIconColor: Colors.white70,
+            iconColor: AppColors.ink70,
+            collapsedIconColor: AppColors.ink70,
             childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             expandedCrossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1038,7 +1039,7 @@ class _PairTransitionEditorScreenState
               const SizedBox(height: 8),
               Text(
                 l10n.trCurvesHint,
-                style: const TextStyle(color: Colors.white54, fontSize: 12),
+                style: TextStyle(color: AppColors.ink54, fontSize: 12),
               ),
             ],
           ),
@@ -1062,8 +1063,8 @@ class _PairTransitionEditorScreenState
         contentPadding: EdgeInsets.zero,
         title: Text(
           l10n.trTempoTitle,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: AppColors.onSurface,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -1071,7 +1072,7 @@ class _PairTransitionEditorScreenState
           padding: const EdgeInsets.only(top: 4),
           child: Text(
             can ? l10n.trTempoSub(pct) : l10n.trTempoUnavailable,
-            style: const TextStyle(color: Colors.white54, fontSize: 12),
+            style: TextStyle(color: AppColors.ink54, fontSize: 12),
           ),
         ),
         value: can && on,
@@ -1083,7 +1084,7 @@ class _PairTransitionEditorScreenState
             bpmText(a.outgoing.analysis.bpm),
             bpmText(a.incoming.analysis.bpm),
           ),
-          style: const TextStyle(color: Colors.white54, fontSize: 12),
+          style: TextStyle(color: AppColors.ink54, fontSize: 12),
         ),
     ]);
   }
@@ -1107,10 +1108,10 @@ class _PairTransitionEditorScreenState
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
+              Icon(
                 Icons.warning_amber_rounded,
                 size: 16,
-                color: Colors.amberAccent,
+                color: AppColors.caution,
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -1121,7 +1122,7 @@ class _PairTransitionEditorScreenState
                     outTitle: _title(widget.pair.from.title),
                     inTitle: _title(widget.pair.to.title),
                   ),
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  style: TextStyle(color: AppColors.ink70, fontSize: 12),
                 ),
               ),
             ],
@@ -1164,8 +1165,8 @@ class _PairTransitionEditorScreenState
                     child: Text(
                       l10n.trListenPreparing,
                       key: const Key('tr_rendering'),
-                      style: const TextStyle(
-                        color: Colors.white70,
+                      style: TextStyle(
+                        color: AppColors.ink70,
                         fontSize: 12,
                       ),
                     ),
@@ -1183,7 +1184,7 @@ class _PairTransitionEditorScreenState
               child: Text(
                 l10n.trListenChanged,
                 key: const Key('tr_stale'),
-                style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+                style: TextStyle(color: AppColors.caution, fontSize: 12),
               ),
             )
           else if (progress != null)
@@ -1218,7 +1219,7 @@ class _PairTransitionEditorScreenState
                       ),
                       Text(
                         l10n.trListenLoop,
-                        style: const TextStyle(color: Colors.white70),
+                        style: TextStyle(color: AppColors.ink70),
                       ),
                     ],
                   ),

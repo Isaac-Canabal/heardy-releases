@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 /// Carátula de una playlist: archivo local ([path]) o miniatura de red
 /// ([url], playlists online) y, si no hay o falla, el degradado de siempre.
@@ -54,6 +55,6 @@ class PlaylistCover extends StatelessWidget {
           gradient: AppTheme.primaryGradient,
           borderRadius: BorderRadius.circular(radius),
         ),
-        child: Icon(placeholderIcon, color: Colors.white70),
+        child: Icon(placeholderIcon, color: AppColors.onPrimary70),
       );
 }

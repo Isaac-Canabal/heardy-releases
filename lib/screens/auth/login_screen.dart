@@ -6,6 +6,7 @@ import '../../providers/auth_provider.dart';
 import '../../services/friendly_error.dart';
 import '../../theme/app_theme.dart';
 import 'package:heardy/services/app_log.dart';
+import '../../theme/app_colors.dart';
 
 /// Pantalla de cuenta: login/registro, recuperación de contraseña y el
 /// estado intermedio "verificá tu correo" — las tres las resuelve el SDK de
@@ -162,7 +163,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 13)),
+            Text(_error!, style: TextStyle(color: AppColors.danger, fontSize: 13)),
           ],
           const SizedBox(height: 20),
           FilledButton(
@@ -172,10 +173,10 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             onPressed: _busy ? null : _submit,
             child: _busy
-                ? const SizedBox(
+                ? SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onPrimary),
                   )
                 : Text(isRegister ? l10n.authRegisterButton : l10n.authSignInButton),
           ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../providers/download_provider.dart';
 import '../l10n/app_localizations.dart';
+import '../theme/app_colors.dart';
 
 /// The active-download panel for [ImportScreen].
 ///
@@ -89,7 +90,7 @@ class DownloadProgressCard extends StatelessWidget {
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                          icon: Icon(Icons.close_rounded, color: Colors.redAccent.shade100, size: 22),
+                          icon: Icon(Icons.close_rounded, color: AppColors.dangerSoft, size: 22),
                           tooltip: l10n.downloadCardCancelThisTooltip,
                           onPressed: onCancel,
                         ),
@@ -100,7 +101,7 @@ class DownloadProgressCard extends StatelessWidget {
                       title.isEmpty ? l10n.downloadCardPreparing : title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14),
+                      style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w600, fontSize: 14),
                     ),
                     if (subtitle.isNotEmpty) ...[
                       const SizedBox(height: 2),
@@ -108,7 +109,7 @@ class DownloadProgressCard extends StatelessWidget {
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12),
+                        style: TextStyle(color: AppColors.ink(0.55), fontSize: 12),
                       ),
                     ],
                   ],
@@ -123,8 +124,8 @@ class DownloadProgressCard extends StatelessWidget {
               if (_determinate)
                 Text(
                   '$_percent',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: AppColors.onSurface,
                     fontSize: 36,
                     fontWeight: FontWeight.w800,
                     height: 1,
@@ -132,11 +133,11 @@ class DownloadProgressCard extends StatelessWidget {
                   ),
                 )
               else
-                const SizedBox(
+                SizedBox(
                   height: 36,
                   child: Align(
                     alignment: Alignment.bottomLeft,
-                    child: Icon(Icons.hourglass_top_rounded, color: Colors.white54, size: 28),
+                    child: Icon(Icons.hourglass_top_rounded, color: AppColors.ink54, size: 28),
                   ),
                 ),
               if (_determinate)
@@ -166,7 +167,7 @@ class DownloadProgressCard extends StatelessWidget {
                   if (queueRemaining > 0)
                     Text(
                       l10n.downloadCardQueuedSuffix(queueRemaining),
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 11),
+                      style: TextStyle(color: AppColors.ink(0.4), fontSize: 11),
                     ),
                 ],
               ),
@@ -180,7 +181,7 @@ class DownloadProgressCard extends StatelessWidget {
                   child: SizedBox(
                     height: 10,
                     child: LinearProgressIndicator(
-                      backgroundColor: Colors.white.withValues(alpha: 0.08),
+                      backgroundColor: AppColors.ink(0.08),
                       valueColor: AlwaysStoppedAnimation<Color>(AppTheme.accent),
                     ),
                   ),
@@ -193,7 +194,7 @@ class DownloadProgressCard extends StatelessWidget {
                 onPressed: onCancelAll,
                 icon: const Icon(Icons.playlist_remove_rounded, size: 16),
                 label: Text(l10n.downloadCardCancelAllButton),
-                style: TextButton.styleFrom(foregroundColor: Colors.white.withValues(alpha: 0.6)),
+                style: TextButton.styleFrom(foregroundColor: AppColors.ink(0.6)),
               ),
             ),
           ],
@@ -222,7 +223,7 @@ class _ProgressRing extends StatelessWidget {
           CircularProgressIndicator(
             value: value,
             strokeWidth: 4,
-            backgroundColor: Colors.white.withValues(alpha: 0.08),
+            backgroundColor: AppColors.ink(0.08),
             valueColor: AlwaysStoppedAnimation<Color>(AppTheme.accent),
           ),
           Icon(Icons.music_note_rounded, color: AppTheme.primaryLight, size: 20),
@@ -248,7 +249,7 @@ class _GradientProgressBar extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Container(color: Colors.white.withValues(alpha: 0.08)),
+            Container(color: AppColors.ink(0.08)),
             FractionallySizedBox(
               alignment: Alignment.centerLeft,
               widthFactor: clamped > 0 ? clamped : 0.02,

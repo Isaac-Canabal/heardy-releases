@@ -60,9 +60,9 @@ class YtdlpServerSource implements DownloadSource {
   /// [authToken] reemplaza la antigua clave de API compilada (Fase 2 del
   /// plan de seguridad, A1): es el token de ID de Firebase de quien inició
   /// sesión, mandado como `Authorization: Bearer`. `null`/vacío sin sesión —
-  /// en ese caso las llamadas llegan sin autenticación y el servidor las
-  /// rechaza con 401, que [DownloadSourceErrorKind.unauthorized] ya sabe
-  /// interpretar.
+  /// en ese caso las llamadas llegan sin autenticación: el servidor acepta así
+  /// Explorar y rechaza lo demás (uno anterior, también Explorar) con 401, que
+  /// es [DownloadSourceErrorKind.unauthorized].
   ///
   /// [apiKey] es el mecanismo viejo (`X-Api-Key`), opcional y sin usar por la
   /// app en sí (la clave compilada se quitó con este mismo cambio): sigue

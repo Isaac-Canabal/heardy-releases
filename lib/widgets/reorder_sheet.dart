@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 class ReorderItem {
   final String id;
@@ -96,8 +97,8 @@ class _ReorderSheetState extends State<ReorderSheet> {
           children: [
             Text(
               widget.title,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
               ),
@@ -148,7 +149,7 @@ class _ReorderSheetState extends State<ReorderSheet> {
                   dimension: 48,
                   child: Icon(
                     Icons.drag_handle_rounded,
-                    color: Colors.white.withValues(alpha: 0.4),
+                    color: AppColors.ink(0.4),
                   ),
                 ),
               ),
@@ -159,8 +160,8 @@ class _ReorderSheetState extends State<ReorderSheet> {
       ),
       title: Text(
         item.label,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: AppColors.onSurface,
           fontWeight: FontWeight.w600,
         ),
       ),

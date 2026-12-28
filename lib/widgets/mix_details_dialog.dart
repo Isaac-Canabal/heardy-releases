@@ -6,6 +6,7 @@ import '../models/mix_record.dart';
 import '../screens/heardy_mixer_screen.dart' show mixerQualityLabel, mixerStyleName;
 import '../services/mix/mixer_labels.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 /// Localized date and time; a plain fallback if the locale data is missing.
 String mixCreatedText(DateTime when, String languageCode) {
@@ -60,9 +61,9 @@ class MixDetailsDialog extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(label, style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12)),
+                  Text(label, style: TextStyle(color: AppColors.ink(0.6), fontSize: 12)),
                   const SizedBox(height: 2),
-                  Text(value, style: const TextStyle(color: Colors.white, fontSize: 15)),
+                  Text(value, style: TextStyle(color: AppColors.onSurface, fontSize: 15)),
                 ]),
               ),
           ],

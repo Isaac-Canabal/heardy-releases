@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/song.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 class SongTile extends StatelessWidget {
   final Song song;
@@ -48,7 +49,7 @@ class SongTile extends StatelessWidget {
                     child: Text(
                       '${index! + 1}',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.4),
+                        color: AppColors.ink(0.4),
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
@@ -71,7 +72,7 @@ class SongTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white,
+                          color: AppColors.onSurface,
                           fontWeight:
                               isPlaying ? FontWeight.w800 : FontWeight.w600,
                           fontSize: 15,
@@ -83,7 +84,7 @@ class SongTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.45),
+                          color: AppColors.ink(0.45),
                           fontSize: 13,
                         ),
                       ),
@@ -101,16 +102,16 @@ class SongTile extends StatelessWidget {
                       gradient: AppTheme.primaryGradient,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.equalizer_rounded,
-                      color: Colors.white,
+                      color: AppColors.onPrimary,
                       size: 16,
                     ),
                   ),
                 Text(
                   _formatDuration(song.duration),
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.35),
+                    color: AppColors.ink(0.35),
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -119,7 +120,7 @@ class SongTile extends StatelessWidget {
                   IconButton(
                     icon: Icon(
                       Icons.delete_outline_rounded,
-                      color: Colors.redAccent.shade100,
+                      color: AppColors.dangerSoft,
                       size: 20,
                     ),
                     onPressed: onDelete,

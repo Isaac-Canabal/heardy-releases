@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/explore.dart';
+import '../providers/auth_provider.dart';
 import '../services/download_source.dart';
 import '../services/friendly_error.dart';
 import '../theme/app_theme.dart';
@@ -10,6 +11,7 @@ import '../widgets/explore_shelves.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/skeleton_box.dart';
 import 'explore_collection_screen.dart';
+import '../theme/app_colors.dart';
 
 /// Listas de reproducción de un ánimo o género; tocar una abre su colección.
 class ExploreMoodScreen extends StatefulWidget {
@@ -126,9 +128,9 @@ class _ExploreMoodScreenState extends State<ExploreMoodScreen> {
             child: Column(
               children: [
                 Text(
-                  _error == null ? '' : localizedErrorReport(l10n, _error!),
+                  _error == null ? '' : localizedExploreError(l10n, _error!, signedIn: context.read<HeardyAuthProvider>().isReady),
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 13),
+                  style: TextStyle(color: AppColors.ink(0.55), fontSize: 13),
                 ),
                 const SizedBox(height: 12),
                 FilledButton(
@@ -151,7 +153,7 @@ class _ExploreMoodScreenState extends State<ExploreMoodScreen> {
             child: Text(
               l10n.exploreMoodEmpty,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 14),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 14),
             ),
           ),
         ),

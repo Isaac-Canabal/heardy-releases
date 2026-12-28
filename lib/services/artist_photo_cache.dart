@@ -9,14 +9,13 @@ import 'explore_logic.dart';
 /// Usa la misma búsqueda de artistas que Explorar ([resolveArtistHit]) y
 /// recuerda el resultado en memoria por nombre normalizado, así que cada
 /// artista se busca una vez por sesión de la app aunque la lista se
-/// reconstruya. Nunca lanza: sin foto, sin red o sin sesión devuelve `null` y
-/// quien llama deja su marcador.
+/// reconstruya. Nunca lanza: sin foto o sin red devuelve `null` y quien llama
+/// deja su marcador.
 class ArtistPhotoCache {
   final Future<List<ExploreArtistHit>> Function(String query) _search;
 
-  /// Explorar va por el servidor y exige sesión verificada; mientras esto sea
-  /// `false` no se busca y tampoco se recuerda nada, para que al iniciar
-  /// sesión las fotos aparezcan sin reiniciar la app.
+  /// Mientras sea `false` (sin servidor configurado) no se busca y tampoco se
+  /// recuerda nada, para que las fotos aparezcan al configurarlo sin reiniciar.
   final bool Function() _isAvailable;
   final int maxConcurrent;
 

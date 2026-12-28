@@ -6,6 +6,7 @@ import '../providers/settings_provider.dart';
 import '../theme/app_theme.dart';
 import '../theme/area_colors.dart';
 import 'color_picker_panel.dart';
+import '../theme/app_colors.dart';
 
 Future<void> showAreaColorsSheet(BuildContext context) {
   return showModalBottomSheet<void>(
@@ -30,7 +31,7 @@ String _areaLabel(AppLocalizations l10n, ColorArea area) => switch (area) {
 /// Lo que se ve en cada zona sin anulación; también es de donde arranca el
 /// selector.
 Color _themeColor(ColorArea area) => switch (area) {
-      ColorArea.lyrics || ColorArea.nowPlayingTitle => Colors.white,
+      ColorArea.lyrics || ColorArea.nowPlayingTitle => AppColors.onSurface,
       ColorArea.playbackControls => AppTheme.playerAccent,
       ColorArea.navigation => AppTheme.primaryLight,
       ColorArea.miniPlayer => AppTheme.accent,
@@ -61,8 +62,8 @@ class _AreaColorsSheetState extends State<AreaColorsSheet> {
           children: [
             Text(
               l10n.settingsAreaColors,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
               ),
@@ -108,7 +109,7 @@ class _AreaColorsSheetState extends State<AreaColorsSheet> {
                 decoration: BoxDecoration(
                   color: shown,
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+                  border: Border.all(color: AppColors.ink(0.3)),
                 ),
               ),
               const SizedBox(width: 14),
@@ -118,12 +119,12 @@ class _AreaColorsSheetState extends State<AreaColorsSheet> {
                   children: [
                     Text(
                       _areaLabel(l10n, area),
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      style: TextStyle(color: AppColors.onSurface, fontSize: 14),
                     ),
                     Text(
                       override == null ? l10n.areaColorFollowsTheme : l10n.areaColorCustomized,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.45),
+                        color: AppColors.ink(0.45),
                         fontSize: 11,
                       ),
                     ),
@@ -131,7 +132,7 @@ class _AreaColorsSheetState extends State<AreaColorsSheet> {
                       Text(
                         l10n.areaColorLowContrastHint,
                         key: Key('area_color_hint_${area.name}'),
-                        style: const TextStyle(color: Colors.amberAccent, fontSize: 11),
+                        style: TextStyle(color: AppColors.caution, fontSize: 11),
                       ),
                   ],
                 ),
@@ -140,12 +141,12 @@ class _AreaColorsSheetState extends State<AreaColorsSheet> {
                 IconButton(
                   key: Key('area_color_reset_${area.name}'),
                   tooltip: l10n.areaColorReset,
-                  icon: const Icon(Icons.restart_alt_rounded, color: Colors.white70, size: 20),
+                  icon: Icon(Icons.restart_alt_rounded, color: AppColors.ink70, size: 20),
                   onPressed: () => settings.setAreaColor(area, null),
                 ),
               Icon(
                 open ? Icons.expand_less : Icons.expand_more,
-                color: Colors.white54,
+                color: AppColors.ink54,
                 size: 20,
               ),
             ],

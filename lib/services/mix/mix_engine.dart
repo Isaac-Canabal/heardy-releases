@@ -350,7 +350,7 @@ Future<MixResult> _renderPlanned(
   final gaps = findGaps(bus.l, bus.r);
   final cuts = <int>{
     for (final s in segs)
-      if (s.out > 0 && s.kind != MixLayer.vocals) bus.sampleOfBar(s.out)
+      if (!s.startsAtZero && s.kind != MixLayer.vocals) bus.sampleOfSeg(s)
   }.toList()
     ..sort();
   final report = MixReport(
@@ -377,7 +377,7 @@ Future<MixResult> _renderPlanned(
           gainDb: s.db,
           leadInBars: s.leadIn,
           toEnd: s.toEnd,
-          startSec: bus.sampleOfBar(s.out) / sr,
+          startSec: bus.sampleOfSeg(s) / sr,
         )
     ],
     cutsSec: [for (final c in cuts) c / sr],

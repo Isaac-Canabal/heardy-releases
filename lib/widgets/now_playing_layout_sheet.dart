@@ -8,6 +8,7 @@ import '../models/now_playing_layout.dart';
 import '../providers/settings_provider.dart';
 import '../theme/app_theme.dart';
 import 'reorder_sheet.dart';
+import '../theme/app_colors.dart';
 
 Future<void> showNowPlayingLayoutSheet(BuildContext context) {
   return showModalBottomSheet<void>(
@@ -62,7 +63,7 @@ class NowPlayingLayoutSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final settings = context.watch<SettingsProvider>();
-    final captionStyle = TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11);
+    final captionStyle = TextStyle(color: AppColors.ink(0.45), fontSize: 11);
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
@@ -72,8 +73,8 @@ class NowPlayingLayoutSheet extends StatelessWidget {
           children: [
             Text(
               l10n.settingsNowPlayingLayout,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
               ),
@@ -113,7 +114,7 @@ class NowPlayingLayoutSheet extends StatelessWidget {
               value: settings.showSeekButtons,
               title: Text(
                 l10n.nowPlayingLayoutSeekButtons,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+                style: TextStyle(color: AppColors.onSurface, fontSize: 13),
               ),
               onChanged: settings.setShowSeekButtons,
             ),
@@ -122,11 +123,11 @@ class NowPlayingLayoutSheet extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               title: Text(
                 l10n.nowPlayingLayoutBlockOrder,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+                style: TextStyle(color: AppColors.onSurface, fontSize: 13),
               ),
               trailing: Icon(
                 Icons.chevron_right_rounded,
-                color: Colors.white.withValues(alpha: 0.4),
+                color: AppColors.ink(0.4),
               ),
               onTap: () => _showBlockOrderSheet(context, settings),
             ),
@@ -188,7 +189,7 @@ class _Options<T> extends StatelessWidget {
       children: [
         Text(
           title,
-          style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
+          style: TextStyle(color: AppColors.ink(0.7), fontSize: 13),
         ),
         const SizedBox(height: 8),
         Wrap(

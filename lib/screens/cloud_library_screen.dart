@@ -7,6 +7,7 @@ import '../providers/folder_sync_provider.dart';
 import '../services/friendly_error.dart';
 import '../theme/app_theme.dart';
 import '../widgets/max_width_center.dart';
+import '../theme/app_colors.dart';
 
 /// "En tus otros dispositivos": lo que la nube tiene y este equipo no, con
 /// descarga de un toque a la Bandeja. Sólo lee la nube al abrirse o al pulsar
@@ -146,7 +147,7 @@ class _CloudLibraryScreenState extends State<CloudLibraryScreen> {
           padding: const EdgeInsets.fromLTRB(kScreenGutter, 8, kScreenGutter, 4),
           child: Text(
             l10n.cloudLibHint,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
+            style: TextStyle(color: AppColors.ink(0.5), fontSize: 12),
           ),
         ),
         Expanded(
@@ -160,7 +161,7 @@ class _CloudLibraryScreenState extends State<CloudLibraryScreen> {
                   entry.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white),
+                  style: TextStyle(color: AppColors.onSurface),
                 ),
                 subtitle: Text(
                   entry.isMix
@@ -170,30 +171,30 @@ class _CloudLibraryScreenState extends State<CloudLibraryScreen> {
                           : l10n.cloudLibNoLink(entry.artist),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  style: TextStyle(color: AppColors.ink54, fontSize: 12),
                 ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (entry.queued)
-                      Text(l10n.cloudLibQueued, style: const TextStyle(color: Colors.white54, fontSize: 12))
+                      Text(l10n.cloudLibQueued, style: TextStyle(color: AppColors.ink54, fontSize: 12))
                     else if (entry.isMix)
                       IconButton(
                         key: Key('mix_info_${entry.fileHash}'),
                         tooltip: l10n.cloudLibMixNote,
-                        icon: const Icon(Icons.info_outline_rounded, color: Colors.white70),
+                        icon: Icon(Icons.info_outline_rounded, color: AppColors.ink70),
                         onPressed: () => _downloadOne(entry),
                       )
                     else
                       IconButton(
                         tooltip: l10n.cloudLibDownload,
-                        icon: const Icon(Icons.download_rounded, color: Colors.white70),
+                        icon: Icon(Icons.download_rounded, color: AppColors.ink70),
                         onPressed: () => _downloadOne(entry),
                       ),
                     IconButton(
                       key: Key('ignore_${entry.fileHash}'),
                       tooltip: l10n.ignoredRecsIgnoreTooltip,
-                      icon: const Icon(Icons.visibility_off_outlined, color: Colors.white54),
+                      icon: Icon(Icons.visibility_off_outlined, color: AppColors.ink54),
                       onPressed: () => _ignoreOne(entry),
                     ),
                   ],
@@ -223,7 +224,7 @@ class _CloudLibraryScreenState extends State<CloudLibraryScreen> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+        child: Text(text, textAlign: TextAlign.center, style: TextStyle(color: AppColors.ink70)),
       ),
     );
   }

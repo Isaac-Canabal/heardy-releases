@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/guide.dart';
 import '../models/nav_tab.dart';
 import '../models/now_playing_layout.dart';
 import '../services/explore_logic.dart';
@@ -17,9 +18,11 @@ enum AppLanguage { es, en }
 /// Secciones de Ajustes en su orden predeterminado. Los nombres se guardan en
 /// preferencias: renombrar uno le hace perder al usuario su posición.
 enum SettingsSectionId {
+  themes,
   account,
   folderSync,
   lanSync,
+  guides,
   ignoredRecommendations,
   statistics,
   storage,
@@ -76,6 +79,8 @@ class SettingsProvider with ChangeNotifier {
   static const _customSecondaryKey = 'custom_theme_secondary';
   static const _customCombinedKey = 'custom_theme_combined';
   static const _accountPromptSeenKey = 'account_prompt_seen';
+  static const _guidePromptAnsweredKey = 'guide_prompt_answered';
+  static const _guidesCompletedKey = 'guides_completed';
   static const _shareNowPlayingKey = 'share_now_playing';
   static const _dynamicNowPlayingColorKey = 'dynamic_now_playing_color';
   static const skipSilenceKey = 'skip_silence';
@@ -112,6 +117,8 @@ class SettingsProvider with ChangeNotifier {
   Color _customSecondary = const Color(0xFF38BDF8);
   bool _customCombined = true;
   bool _accountPromptSeen = false;
+  bool _guidePromptAnswered = false;
+  Set<String> _guidesCompleted = const {};
   bool _shareNowPlaying = false;
   bool _dynamicNowPlayingColor = true;
   bool _skipSilence = false;
@@ -145,6 +152,8 @@ class SettingsProvider with ChangeNotifier {
   Color get customSecondary => _customSecondary;
   bool get customCombined => _customCombined;
   bool get accountPromptSeen => _accountPromptSeen;
+  bool get guidePromptAnswered => _guidePromptAnswered;
+  bool isGuideCompleted(GuideId id) => _guidesCompleted.contains(id.name);
   bool get shareNowPlaying => _shareNowPlaying;
   bool get dynamicNowPlayingColor => _dynamicNowPlayingColor;
   bool get skipSilence => _skipSilence;
@@ -259,6 +268,8 @@ class SettingsProvider with ChangeNotifier {
     if (customSecondaryArgb != null) _customSecondary = Color(customSecondaryArgb);
     _customCombined = prefs.getBool(_customCombinedKey) ?? true;
     _accountPromptSeen = prefs.getBool(_accountPromptSeenKey) ?? false;
+    _guidePromptAnswered = prefs.getBool(_guidePromptAnsweredKey) ?? false;
+    _guidesCompleted = {...?prefs.getStringList(_guidesCompletedKey)};
     _shareNowPlaying = prefs.getBool(_shareNowPlayingKey) ?? false;
     _dynamicNowPlayingColor = prefs.getBool(_dynamicNowPlayingColorKey) ?? true;
     _skipSilence = prefs.getBool(skipSilenceKey) ?? false;
@@ -308,6 +319,22 @@ class SettingsProvider with ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_accountPromptSeenKey, true);
+  }
+
+  /// En todas las salidas de la pregunta: se hace una sola vez.
+  Future<void> markGuidePromptAnswered() async {
+    _guidePromptAnswered = true;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_guidePromptAnsweredKey, true);
+  }
+
+  Future<void> markGuideCompleted(GuideId id) async {
+    if (_guidesCompleted.contains(id.name)) return;
+    _guidesCompleted = {..._guidesCompleted, id.name};
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_guidesCompletedKey, _guidesCompleted.toList());
   }
 
   Future<void> acceptLegal(String version) async {

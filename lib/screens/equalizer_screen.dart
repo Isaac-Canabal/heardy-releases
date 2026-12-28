@@ -7,6 +7,7 @@ import '../services/audio_effects_service.dart';
 import '../services/equalizer.dart';
 import '../theme/app_theme.dart';
 import '../widgets/max_width_center.dart';
+import '../theme/app_colors.dart';
 
 /// `1000` -> `1k`, `16000` -> `16k`, `500` -> `500`.
 String equalizerBandLabel(int hz) => hz >= 1000 ? '${hz ~/ 1000}k' : '$hz';
@@ -42,7 +43,7 @@ class EqualizerScreen extends StatelessWidget {
     final fx = context.watch<AudioEffectsService>();
     final enabled = fx.equalizerEnabled;
     final preamp = equalizerPreampDb(fx.equalizerGains);
-    final dimText = Colors.white.withValues(alpha: 0.45);
+    final dimText = AppColors.ink(0.45);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -74,7 +75,7 @@ class EqualizerScreen extends StatelessWidget {
                     contentPadding: EdgeInsets.zero,
                     activeThumbColor: AppTheme.primaryLight,
                     value: enabled,
-                    title: Text(l10n.equalizerEnable, style: const TextStyle(color: Colors.white, fontSize: 14)),
+                    title: Text(l10n.equalizerEnable, style: TextStyle(color: AppColors.onSurface, fontSize: 14)),
                     onChanged: fx.setEqualizerEnabled,
                   ),
                 ),
@@ -136,12 +137,12 @@ class _EqualizerBands extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final valueStyle = TextStyle(
-      color: enabled ? Colors.white : Colors.white38,
+      color: enabled ? AppColors.onSurface : AppColors.ink38,
       fontSize: 11,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    const labelStyle = TextStyle(color: Colors.white54, fontSize: 11);
-    final scaleStyle = TextStyle(color: Colors.white.withValues(alpha: 0.35), fontSize: 10);
+    final labelStyle = TextStyle(color: AppColors.ink54, fontSize: 11);
+    final scaleStyle = TextStyle(color: AppColors.ink(0.35), fontSize: 10);
 
     return LayoutBuilder(builder: (context, constraints) {
       final count = equalizerBandsHz.length;
@@ -187,7 +188,7 @@ class _EqualizerBands extends StatelessWidget {
                           overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
                           activeTrackColor: AppTheme.primaryLight,
                           thumbColor: AppTheme.primaryLight,
-                          inactiveTrackColor: Colors.white24,
+                          inactiveTrackColor: AppColors.ink24,
                         ),
                         child: Slider(
                           key: Key('equalizer_band_$i'),

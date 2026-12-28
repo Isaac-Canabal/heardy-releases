@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 import '../models/followed_artist.dart';
@@ -22,6 +23,13 @@ class DatabaseHelper {
 
   DatabaseHelper._init();
 
+  /// Cierra la base para que la siguiente prueba abra la suya.
+  @visibleForTesting
+  static Future<void> closeForTesting() async {
+    await _database?.close();
+    _database = null;
+  }
+
   Future<Database> get database async {
     if (_database != null) return _database!;
     _database = await _initDB('heardy.db');
@@ -34,7 +42,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 22,
+      version: 23,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
       onConfigure: _onConfigure,
@@ -328,6 +336,14 @@ class DatabaseHelper {
         }
       }
     }
+    if (oldVersion < 23) {
+      // Plan del editor avanzado de cada mix, para poder reabrirlo y retocarlo.
+      // Sólo local. Mismo cuidado ante una migración interrumpida.
+      final mixColumns = await db.rawQuery('PRAGMA table_info(mixes)');
+      if (mixColumns.isNotEmpty && !mixColumns.any((c) => c['name'] == 'planJson')) {
+        await db.execute('ALTER TABLE mixes ADD COLUMN planJson TEXT');
+      }
+    }
   }
 
   static const _createPlaylistTransitionsSql = '''
@@ -380,7 +396,8 @@ class DatabaseHelper {
       createdAt TEXT NOT NULL,
       savedSongId TEXT,
       styleId TEXT,
-      styleOrigin TEXT
+      styleOrigin TEXT,
+      planJson TEXT
     )
   ''';
 
@@ -721,9 +738,10 @@ class DatabaseHelper {
   /// usuario"), pero eso hacía que "eliminar canción" no eliminara nada
   /// visible desde fuera de la app — confuso para el propio usuario, que
   /// gestiona esta carpeta como el mecanismo real de almacenamiento. D3 sigue
-  /// vigente para todo lo demás (mover entre playlists nunca toca el disco);
-  /// esto es específicamente sobre una eliminación explícita pedida por el
-  /// usuario, no una reorganización silenciosa.
+  /// vigente para todo lo demás; esto es específicamente sobre una eliminación
+  /// explícita pedida por el usuario, no una reorganización silenciosa. (Mover
+  /// un archivo a la carpeta de su playlist es otra cosa: lo hace
+  /// `LibraryTidyService` sin borrar nunca el audio.)
   Future<void> deleteSong(String songId) async {
     final db = await database;
     final song = await getSongById(songId);
@@ -1151,6 +1169,19 @@ class DatabaseHelper {
     return result.first['count'] as int? ?? 0;
   }
 
+  /// Pertenencias de todas las canciones: songId -> ids de sus playlists.
+  /// Lo usa el ordenamiento de la biblioteca para decidir en qué carpeta vive
+  /// cada archivo.
+  Future<Map<String, List<String>>> getPlaylistIdsBySong() async {
+    final db = await database;
+    final rows = await db.query('playlist_songs', columns: ['songId', 'playlistId']);
+    final result = <String, List<String>>{};
+    for (final row in rows) {
+      result.putIfAbsent(row['songId'] as String, () => []).add(row['playlistId'] as String);
+    }
+    return result;
+  }
+
   Future<void> reorderSongsInPlaylist(String playlistId, List<String> songIds) async {
     final db = await database;
     await db.transaction((txn) async {
@@ -1168,8 +1199,9 @@ class DatabaseHelper {
   /// Traspasa una canción de una playlist a otra dentro de una única
   /// transacción (inserta en destino antes de borrar de origen) para que
   /// nunca quede huérfana en caso de fallo a mitad de camino — la canción en
-  /// sí y su archivo en disco no se tocan (D3/DD3: mover entre playlists
-  /// nunca toca el disco).
+  /// sí no se toca. Aquí sólo cambia la pertenencia; el archivo lo lleva a la
+  /// carpeta de destino `MusicProvider.moveSongToPlaylist` después, con
+  /// `LibraryTidyService`.
   Future<void> moveSongToPlaylist(
     String songId,
     String fromPlaylistId,
@@ -1392,8 +1424,9 @@ class DatabaseHelper {
   }
 
   Future close() async {
-    final db = await database;
-    db.close();
+    final db = _database;
+    _database = null;
+    await db?.close();
   }
 
   // --- PLAY HISTORY / STATISTICS ---
@@ -1500,6 +1533,15 @@ class DatabaseHelper {
   Future<MixRecord?> getMixById(String id) async {
     final db = await database;
     final rows = await db.query('mixes', where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isEmpty ? null : MixRecord.fromMap(rows.first);
+  }
+
+  /// El registro de un mix que se guardó en una playlist: [songId] es la fila
+  /// de `songs` (`isMix = 1`).
+  Future<MixRecord?> getMixBySavedSongId(String songId) async {
+    if (songId.isEmpty) return null;
+    final db = await database;
+    final rows = await db.query('mixes', where: 'savedSongId = ?', whereArgs: [songId], limit: 1);
     return rows.isEmpty ? null : MixRecord.fromMap(rows.first);
   }
 
@@ -2155,6 +2197,38 @@ class DatabaseHelper {
     ''', [since, since]);
   }
 
+  /// Escuchas (locales y online) que terminaron entre [from] y [to], con los
+  /// datos de su canción; vacíos si ya se borró. Ver `period_statistics.dart`.
+  Future<List<Map<String, dynamic>>> getListenedPlays(DateTime from, DateTime to) async {
+    final db = await database;
+    final range = [from.toIso8601String(), to.toIso8601String()];
+    return db.rawQuery('''
+      SELECT ph.songId AS id, s.title AS title, s.artist AS artist, s.artPath AS artPath,
+             ph.playDate AS endedAt, ph.playDuration AS seconds
+      FROM play_history ph
+      LEFT JOIN songs s ON s.id = ph.songId
+      WHERE ph.playDate >= ? AND ph.playDate < ?
+      UNION ALL
+      SELECT 'yt:' || rph.videoId, rt.title, rt.artist, '', rph.playedAtLocal, rph.playSeconds
+      FROM remote_play_history rph
+      LEFT JOIN remote_tracks rt ON rt.videoId = rph.videoId
+      WHERE rph.playedAtLocal >= ? AND rph.playedAtLocal < ?
+    ''', [...range, ...range]);
+  }
+
+  /// Días (`yyyy-MM-dd`, hora local) con alguna escucha, incluido aquel en que
+  /// empezó la que cruzó la medianoche.
+  Future<List<String>> getListenedDays() async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT substr(playDate, 1, 10) AS day FROM play_history WHERE playDuration > 0
+      UNION SELECT date(playDate, '-' || playDuration || ' seconds') FROM play_history WHERE playDuration > 0
+      UNION SELECT substr(playedAtLocal, 1, 10) FROM remote_play_history WHERE playSeconds > 0
+      UNION SELECT date(playedAtLocal, '-' || playSeconds || ' seconds') FROM remote_play_history WHERE playSeconds > 0
+    ''');
+    return [for (final row in rows) if (row['day'] case final String day) day];
+  }
+
   // Delete all songs belonging to a playlist (files + DB rows).
   Future<void> deleteAllSongsForPlaylist(String playlistId) async {
     final db = await database;
@@ -2166,8 +2240,8 @@ class DatabaseHelper {
       // Delete physical files for each song — filePath for a legacy
       // app-private download, uri (SAF) for anything imported/downloaded
       // into the user's chosen folder. See the amendment note on
-      // [deleteSong]: this is an explicit user-requested deletion, not the
-      // scanner reorganizing files on its own.
+      // [deleteSong]: this is an explicit user-requested deletion, not a
+      // silent reorganization.
       for (final id in songIds) {
         final song = await getSongById(id);
         if (song != null) {

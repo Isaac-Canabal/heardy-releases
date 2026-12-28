@@ -56,6 +56,9 @@ abstract class AppUpdateSource {
   Future<AppUpdateInfo?> getLatestRelease();
 }
 
+/// Pide el release publicado de un tag (`vX.Y.Z`); `null` si no hay o falla.
+typedef ReleaseNotesFetcher = Future<AppUpdateInfo?> Function(String tag);
+
 /// Repo público de releases (`Isaac-Canabal/heardy-releases`): código fuente y
 /// notas de cada versión (tags `vX.Y.Z`); los binarios se sirven desde el sitio.
 const String _githubRepo = 'Isaac-Canabal/heardy-releases';
@@ -106,22 +109,40 @@ class GithubAppUpdateSource implements AppUpdateSource {
   GithubAppUpdateSource({http.Client Function()? clientFactory})
       : _clientFactory = clientFactory ?? (() => http.Client());
 
+  static const _tagUrlPrefix =
+      'https://api.github.com/repos/$_githubRepo/releases/tags/';
+
   @override
   Future<AppUpdateInfo?> getLatestRelease() async {
+    // `/releases/latest` ya excluye borradores y prereleases; se filtra
+    // igual porque de este valor depende bloquear la app (`UpdateGate`).
+    final info = await _fetch(_url);
+    if (info == null || info.draft || info.prerelease || !isValidReleaseTag(info.tag)) return null;
+    return info;
+  }
+
+  /// El release publicado de [tag] (`vX.Y.Z`), p. ej. para mostrar las notas de
+  /// la versión instalada. `null` ante un tag de formato raro (ni siquiera
+  /// sale a la red: el tag va en la ruta), un borrador, un prerelease, un
+  /// release de otro tag o cualquier fallo.
+  Future<AppUpdateInfo?> getReleaseByTag(String tag) async {
+    if (!isValidReleaseTag(tag)) return null;
+    final info = await _fetch('$_tagUrlPrefix$tag');
+    if (info == null || info.draft || info.prerelease || info.tag != tag) return null;
+    return info;
+  }
+
+  Future<AppUpdateInfo?> _fetch(String url) async {
     final client = _clientFactory();
     try {
       final response = await client
-          .get(Uri.parse(_url), headers: {'Accept': 'application/vnd.github+json'})
+          .get(Uri.parse(url), headers: {'Accept': 'application/vnd.github+json'})
           .timeout(const Duration(seconds: 10));
       if (response.statusCode != 200) return null;
       final json = jsonDecode(response.body) as Map<String, dynamic>;
-      final info = AppUpdateInfo.fromJson(json);
-      // `/releases/latest` ya excluye borradores y prereleases; se filtra
-      // igual porque de este valor depende bloquear la app (`UpdateGate`).
-      if (info.draft || info.prerelease || !isValidReleaseTag(info.tag)) return null;
-      return info;
+      return AppUpdateInfo.fromJson(json);
     } catch (e) {
-      appLog('GithubAppUpdateSource: no se pudo consultar el último release: $e');
+      appLog('GithubAppUpdateSource: no se pudo consultar un release: $e');
       return null;
     } finally {
       client.close();

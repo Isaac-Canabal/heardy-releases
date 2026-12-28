@@ -6,33 +6,29 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:palette_generator/palette_generator.dart';
-import '../services/audio_effects_service.dart';
-import 'equalizer_screen.dart';
 import '../models/now_playing_layout.dart';
 import '../services/audio_player_handler.dart';
 import '../services/overlap_view.dart';
 import '../widgets/overlap_cover_stack.dart';
-import '../services/cover_color.dart';
 import '../services/explore_logic.dart';
 import '../services/playback_speed_logic.dart';
 import '../services/sleep_timer_logic.dart';
-import '../widgets/add_current_track.dart';
 import '../widgets/marquee_title.dart';
-import '../services/lyrics_logic.dart';
-import '../services/lyrics_service.dart';
-import '../services/translation_service.dart';
 import '../providers/settings_provider.dart';
 import '../theme/app_fonts.dart';
 import '../theme/app_theme.dart';
 import '../theme/area_colors.dart';
 import '../widgets/max_width_center.dart';
-import '../widgets/playback_options_sheet.dart';
+import '../widgets/mix_split_lyrics.dart';
 import '../l10n/app_localizations.dart';
-import '../services/app_log.dart';
-import '../services/open_artist_profile.dart';
 import '../services/stream_queue_logic.dart';
 import '../services/waveform_defaults.dart';
 import '../widgets/waveform_seek_bar.dart';
+import '../models/guide.dart';
+import '../widgets/guide_target.dart';
+import '../theme/app_colors.dart';
+import 'logic/now_playing_mixin.dart';
+import 'logic/lyrics_mixin.dart';
 
 const Color kNowPlayingFallbackColor = Color(0xFF1E1E1E);
 
@@ -76,46 +72,7 @@ class NowPlayingScreen extends StatefulWidget {
   State<NowPlayingScreen> createState() => _NowPlayingScreenState();
 }
 
-class _NowPlayingScreenState extends State<NowPlayingScreen> {
-  MediaItem? _currentMediaItem;
-  Color? _coverAccent;
-
-  Color get _dominantColor =>
-      context.read<SettingsProvider>().dynamicNowPlayingColor
-          ? (_coverAccent ?? AppTheme.primary)
-          : AppTheme.primary;
-
-  bool _openingArtist = false;
-
-  Future<void> _openArtist(String credits) {
-    if (_openingArtist) return Future.value();
-    return openArtistProfile(
-      context,
-      credits,
-      isMounted: () => mounted,
-      setBusy: (busy) => setState(() => _openingArtist = busy),
-    );
-  }
-
-  Future<void> _addCurrent(MediaItem item) =>
-      addCurrentTrackToPlaylist(context, item, isMounted: () => mounted);
-
-  void _updatePalette(MediaItem? item) async {
-    if (item == null) return;
-    final artPath = item.extras?['artPath'] as String? ?? '';
-    // El slide-up del mini player a esta pantalla tarda ~300ms (ver
-    // _openNowPlaying en mini_player.dart); si la extracción de paleta
-    // arranca en el primer frame (el post-frame callback que llama a este
-    // método dispara casi al instante), su trabajo de CPU compite con esos
-    // mismos frames animados y se sentía como un tranco/atasco al expandir.
-    // Esperar a que la transición termine antes de decodificar evita el
-    // solapamiento.
-    await Future.delayed(const Duration(milliseconds: 320));
-    if (!mounted) return;
-    final color = await coverAccentColor(artPath);
-    if (mounted) setState(() => _coverAccent = color);
-  }
-
+class _NowPlayingScreenState extends State<NowPlayingScreen> with NowPlayingMixin {
   @override
   Widget build(BuildContext context) {
     final audioHandler = Provider.of<AudioPlayerHandler>(context);
@@ -127,16 +84,16 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: AppColors.base,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(
+          icon: Icon(
             Icons.keyboard_arrow_down,
             size: 30,
-            color: Colors.white,
+            color: AppColors.onSurface,
           ),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -153,8 +110,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white70,
+              style: TextStyle(
+                color: AppColors.ink70,
                 fontSize: 14,
                 letterSpacing: 1.1,
               ),
@@ -199,7 +156,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                     icon: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        const Icon(Icons.more_vert, color: Colors.white),
+                        Icon(Icons.more_vert, color: AppColors.onSurface),
                         if (isActive)
                           Positioned(
                             right: -1,
@@ -216,7 +173,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       ],
                     ),
                     onPressed: () =>
-                        _showOptionsBottomSheet(context, audioHandler),
+                        showPlayerOptions(context, audioHandler),
                   );
                 },
               );
@@ -232,17 +189,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
             return Center(
               child: Text(
                 l10n.nowPlayingNoMusic,
-                style: const TextStyle(color: Colors.white54),
+                style: TextStyle(color: AppColors.ink54),
               ),
             );
           }
 
-          if (_currentMediaItem?.id != mediaItem.id) {
-            _currentMediaItem = mediaItem;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              _updatePalette(mediaItem);
-            });
-          }
+          trackCover(mediaItem);
 
           return AnimatedContainer(
             duration: const Duration(milliseconds: 600),
@@ -251,8 +203,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  _dominantColor.withValues(alpha: 0.4),
-                  const Color(0xFF0D0D0D),
+                  AppColors.artTint(dominantColor),
+                  AppColors.artBase,
                 ],
                 stops: const [0.0, 0.85],
               ),
@@ -349,7 +301,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 32.0),
       child: Card(
         elevation: 16,
-        shadowColor: _dominantColor.withValues(alpha: 0.3),
+        shadowColor: dominantColor.withValues(alpha: 0.3),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
         ),
@@ -391,7 +343,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
             style: TextStyle(
               color: resolveAreaColor(
                 settings.areaColor(ColorArea.nowPlayingTitle),
-                Colors.white,
+                AppColors.onSurface,
               ),
               fontSize: 22,
               fontWeight: FontWeight.bold,
@@ -400,10 +352,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           const SizedBox(height: 6),
           ArtistLink(
             label: mediaItem.artist ?? l10n.commonUnknownArtist,
-            busy: _openingArtist,
+            busy: openingArtist,
             onTap: (mediaItem.artist ?? '').trim().isEmpty
                 ? null
-                : () => _openArtist(mediaItem.artist!),
+                : () => openArtist(mediaItem.artist!),
           ),
               ],
             ),
@@ -424,21 +376,21 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          ElevatedButton.icon(
-            icon: const Icon(
+          GuideTarget(GuideTargetId.lyrics, child: ElevatedButton.icon(
+            icon: Icon(
               Icons.lyrics_outlined,
               size: 18,
-              color: Colors.white,
+              color: AppColors.onSurface,
             ),
             label: Text(
               l10n.nowPlayingLyricsButton,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontSize: 13,
               ),
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white.withValues(
+              backgroundColor: AppColors.onSurface.withValues(
                 alpha: 0.08,
               ),
               elevation: 0,
@@ -450,29 +402,29 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 vertical: 10,
               ),
             ),
-            onPressed: () => _showLyricsBottomSheet(
+            onPressed: () => showLyricsSheet(
               context,
               audioHandler,
               mediaItem,
-              _dominantColor,
+              dominantColor,
             ),
-          ),
+          )),
           const SizedBox(width: 16),
           ElevatedButton.icon(
-            icon: const Icon(
+            icon: Icon(
               Icons.queue_music,
               size: 18,
-              color: Colors.white,
+              color: AppColors.onSurface,
             ),
             label: Text(
               l10n.nowPlayingQueueButton,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontSize: 13,
               ),
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white.withValues(
+              backgroundColor: AppColors.onSurface.withValues(
                 alpha: 0.08,
               ),
               elevation: 0,
@@ -484,7 +436,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 vertical: 10,
               ),
             ),
-            onPressed: () => _showQueueBottomSheet(
+            onPressed: () => showQueueSheet(
               context,
               audioHandler,
             ),
@@ -493,20 +445,20 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
             const SizedBox(width: 16),
             ElevatedButton.icon(
               key: const Key('now_playing_add_button'),
-              icon: const Icon(
+              icon: Icon(
                 Icons.playlist_add,
                 size: 18,
-                color: Colors.white,
+                color: AppColors.onSurface,
               ),
               label: Text(
                 l10n.nowPlayingAddButton,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: AppColors.onSurface,
                   fontSize: 13,
                 ),
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white.withValues(
+                backgroundColor: AppColors.onSurface.withValues(
                   alpha: 0.08,
                 ),
                 elevation: 0,
@@ -518,7 +470,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                   vertical: 10,
                 ),
               ),
-              onPressed: () => _addCurrent(mediaItem),
+              onPressed: () => addCurrentToPlaylist(mediaItem),
             ),
           ],
         ],
@@ -658,274 +610,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     );
   }
 
-  String _repeatModeLabel(BuildContext context, AudioServiceRepeatMode mode) {
-    final l10n = AppLocalizations.of(context)!;
-    switch (mode) {
-      case AudioServiceRepeatMode.one:
-        return l10n.nowPlayingRepeatOneLabel;
-      case AudioServiceRepeatMode.all:
-        return l10n.nowPlayingRepeatAllLabel;
-      default:
-        return l10n.nowPlayingOffLabel;
-    }
-  }
-
-  String _formatRemaining(Duration d) {
-    final minutes = d.inMinutes;
-    final seconds = d.inSeconds % 60;
-    return '$minutes:${seconds.toString().padLeft(2, '0')}';
-  }
-
-  void _showOptionsBottomSheet(
-    BuildContext context,
-    AudioPlayerHandler audioHandler,
-  ) {
-    final l10n = AppLocalizations.of(context)!;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFF1A1A1A),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              StreamBuilder<PlaybackState>(
-                stream: audioHandler.playbackState,
-                builder: (context, snapshot) {
-                  final state = snapshot.data;
-                  final isShuffle =
-                      state?.shuffleMode == AudioServiceShuffleMode.all;
-                  final repeatMode =
-                      state?.repeatMode ?? AudioServiceRepeatMode.none;
-                  final isRepeatActive =
-                      repeatMode != AudioServiceRepeatMode.none;
-
-                  return Column(
-                    children: [
-                      ListTile(
-                        leading: Icon(
-                          Icons.shuffle,
-                          color: isShuffle
-                              ? AppTheme.playerAccent
-                              : Colors.white54,
-                        ),
-                        title: Text(
-                          l10n.nowPlayingShuffleTitle,
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                        trailing: Text(
-                          isShuffle
-                              ? l10n.nowPlayingOnLabel
-                              : l10n.nowPlayingOffLabel,
-                          style: TextStyle(
-                            color: isShuffle
-                                ? AppTheme.playerAccent
-                                : Colors.white38,
-                          ),
-                        ),
-                        onTap: () {
-                          audioHandler.setShuffleMode(
-                            isShuffle
-                                ? AudioServiceShuffleMode.none
-                                : AudioServiceShuffleMode.all,
-                          );
-                        },
-                      ),
-                      ListTile(
-                        leading: Icon(
-                          repeatMode == AudioServiceRepeatMode.one
-                              ? Icons.repeat_one
-                              : Icons.repeat,
-                          color: isRepeatActive
-                              ? AppTheme.playerAccent
-                              : Colors.white54,
-                        ),
-                        title: Text(
-                          l10n.nowPlayingRepeatTitle,
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                        trailing: Text(
-                          _repeatModeLabel(context, repeatMode),
-                          style: TextStyle(
-                            color: isRepeatActive
-                                ? AppTheme.playerAccent
-                                : Colors.white38,
-                          ),
-                        ),
-                        onTap: () {
-                          final next = switch (repeatMode) {
-                            AudioServiceRepeatMode.none =>
-                              AudioServiceRepeatMode.all,
-                            AudioServiceRepeatMode.all =>
-                              AudioServiceRepeatMode.one,
-                            _ => AudioServiceRepeatMode.none,
-                          };
-                          audioHandler.setRepeatMode(next);
-                        },
-                      ),
-                    ],
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.repeat_one, color: Colors.white54),
-                title: Text(
-                  l10n.repeatCountTitle,
-                  style: const TextStyle(color: Colors.white),
-                ),
-                subtitle: ValueListenableBuilder<int>(
-                  valueListenable: audioHandler.repeatRemaining,
-                  builder: (context, remaining, _) => Text(
-                    remaining > 0
-                        ? l10n.repeatCountRemaining(remaining)
-                        : l10n.repeatCountBody,
-                    style: TextStyle(
-                      color: remaining > 0
-                          ? AppTheme.playerAccent
-                          : Colors.white38,
-                    ),
-                  ),
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  showRepeatCountSheet(this.context, audioHandler);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.speed, color: Colors.white54),
-                title: Text(
-                  l10n.playbackSpeedTitle,
-                  style: const TextStyle(color: Colors.white),
-                ),
-                trailing: StreamBuilder<double>(
-                  stream: audioHandler.player.speedStream,
-                  initialData: audioHandler.player.speed,
-                  builder: (context, snap) => Text(
-                    playbackRateLabel(snap.data ?? 1.0),
-                    style: const TextStyle(color: Colors.white54),
-                  ),
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  showPlaybackSpeedSheet(this.context, audioHandler);
-                },
-              ),
-              ListTile(
-                key: const Key('now_playing_equalizer'),
-                leading: const Icon(Icons.equalizer, color: Colors.white54),
-                title: Text(
-                  l10n.equalizerTitle,
-                  style: const TextStyle(color: Colors.white),
-                ),
-                trailing: Consumer<AudioEffectsService>(
-                  builder: (context, fx, _) => Text(
-                    fx.equalizerEnabled
-                        ? l10n.nowPlayingOnLabel
-                        : l10n.nowPlayingOffLabel,
-                    style: TextStyle(
-                      color: fx.equalizerEnabled
-                          ? AppTheme.playerAccent
-                          : Colors.white38,
-                    ),
-                  ),
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  Navigator.of(this.context).push(
-                    MaterialPageRoute(builder: (_) => const EqualizerScreen()),
-                  );
-                },
-              ),
-              const Divider(color: Colors.white24, height: 1),
-              ValueListenableBuilder<int?>(
-                valueListenable: audioHandler.sleepTracksRemaining,
-                builder: (context, tracksLeft, _) {
-                  if (tracksLeft == null) return const SizedBox.shrink();
-                  return ListTile(
-                    leading: Icon(
-                      Icons.bedtime,
-                      color: AppTheme.playerAccent,
-                    ),
-                    title: Text(
-                      l10n.nowPlayingSleepTimerTitle,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    subtitle: Text(
-                      l10n.sleepTracksRemaining(tracksLeft),
-                      style: const TextStyle(color: Colors.white54),
-                    ),
-                    trailing: TextButton(
-                      onPressed: () => audioHandler.cancelSleepTimer(),
-                      child: Text(l10n.commonCancel),
-                    ),
-                  );
-                },
-              ),
-              StreamBuilder<Duration?>(
-                stream: audioHandler.sleepTimerStream,
-                initialData: audioHandler.sleepTimerRemainingNow,
-                builder: (context, snapshot) {
-                  final remaining = snapshot.data;
-                  if (audioHandler.sleepTracksRemaining.value != null) {
-                    return const SizedBox.shrink();
-                  }
-                  if (remaining != null) {
-                    return ListTile(
-                      leading: Icon(
-                        Icons.bedtime,
-                        color: AppTheme.playerAccent,
-                      ),
-                      title: Text(
-                        l10n.nowPlayingSleepTimerTitle,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                      subtitle: Text(
-                        l10n.nowPlayingSleepTimerRemaining(
-                          _formatRemaining(remaining),
-                        ),
-                        style: const TextStyle(color: Colors.white54),
-                      ),
-                      trailing: TextButton(
-                        onPressed: () => audioHandler.cancelSleepTimer(),
-                        child: Text(l10n.commonCancel),
-                      ),
-                    );
-                  }
-                  return ListTile(
-                    leading: const Icon(
-                      Icons.bedtime_outlined,
-                      color: Colors.white54,
-                    ),
-                    title: Text(
-                      l10n.nowPlayingSleepTimerTitle,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    subtitle: Text(
-                      l10n.nowPlayingSleepTimerBody,
-                      style: const TextStyle(color: Colors.white38),
-                    ),
-                    onTap: () {
-                      Navigator.of(sheetContext).pop();
-                      // Use the screen's own stable context, not this
-                      // StreamBuilder's — it belongs to the options sheet
-                      // we're popping, and by the time the custom-minutes
-                      // dialog chains off of it later it's already disposed.
-                      showSleepTimerPicker(this.context, audioHandler);
-                    },
-                  );
-                },
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buildAlbumArt(MediaItem item, double size) {
     final artPath = item.extras?['artPath'] as String? ?? '';
     return SmartAlbumArt(
@@ -933,40 +617,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       artUrl: remoteArtUrlFor(artPath, item.artUri),
       title: item.title,
       size: size,
-    );
-  }
-
-  void _showLyricsBottomSheet(
-    BuildContext context,
-    AudioPlayerHandler audioHandler,
-    MediaItem mediaItem,
-    Color dominantColor,
-  ) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        return LyricsBottomSheet(
-          mediaItem: mediaItem,
-          audioHandler: audioHandler,
-          dominantColor: dominantColor,
-        );
-      },
-    );
-  }
-
-  void _showQueueBottomSheet(
-    BuildContext context,
-    AudioPlayerHandler audioHandler,
-  ) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        return QueueBottomSheet(audioHandler: audioHandler);
-      },
     );
   }
 }
@@ -980,7 +630,7 @@ void showSleepTimerPicker(
   final l10n = AppLocalizations.of(context)!;
   showModalBottomSheet(
     context: context,
-    backgroundColor: const Color(0xFF1A1A1A),
+    backgroundColor: AppColors.sheet,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
@@ -994,8 +644,8 @@ void showSleepTimerPicker(
             children: [
               Text(
                 l10n.nowPlayingSleepTimerTitle,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: AppColors.onSurface,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -1009,9 +659,9 @@ void showSleepTimerPicker(
                     return ActionChip(
                       label: Text(
                         '$minutes min',
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: AppColors.onSurface),
                       ),
-                      backgroundColor: Colors.white.withValues(alpha: 0.08),
+                      backgroundColor: AppColors.ink(0.08),
                       onPressed: () {
                         audioHandler.startSleepTimer(
                           Duration(minutes: minutes),
@@ -1048,7 +698,7 @@ void showSleepTimerPicker(
               const SizedBox(height: 20),
               Text(
                 l10n.sleepAfterTracksSection,
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
+                style: TextStyle(color: AppColors.ink70, fontSize: 13),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -1059,9 +709,9 @@ void showSleepTimerPicker(
                     ActionChip(
                       label: Text(
                         l10n.sleepTracksChip(clampSleepTracks(n)),
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: AppColors.onSurface),
                       ),
-                      backgroundColor: Colors.white.withValues(alpha: 0.08),
+                      backgroundColor: AppColors.ink(0.08),
                       onPressed: () {
                         audioHandler.startSleepAfterTracks(n);
                         Navigator.of(sheetContext).pop();
@@ -1090,19 +740,19 @@ Future<int?> _promptCustomMinutes(BuildContext context) {
       return StatefulBuilder(
         builder: (dialogContext, setState) {
           return AlertDialog(
-            backgroundColor: const Color(0xFF1A1A1A),
+            backgroundColor: AppColors.sheet,
             title: Text(
               l10n.nowPlayingMinutesDialogTitle,
-              style: const TextStyle(color: Colors.white),
+              style: TextStyle(color: AppColors.onSurface),
             ),
             content: TextField(
               controller: controller,
               keyboardType: TextInputType.number,
               autofocus: true,
-              style: const TextStyle(color: Colors.white),
+              style: TextStyle(color: AppColors.onSurface),
               decoration: InputDecoration(
                 hintText: l10n.nowPlayingMinutesHint(minMinutes, maxMinutes),
-                hintStyle: const TextStyle(color: Colors.white38),
+                hintStyle: TextStyle(color: AppColors.ink38),
                 errorText: errorText,
               ),
             ),
@@ -1178,248 +828,11 @@ class LyricsBottomSheet extends StatefulWidget {
   State<LyricsBottomSheet> createState() => _LyricsBottomSheetState();
 }
 
-class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
-  // La canción que se muestra ahora mismo. Antes el sheet sólo tenía el
-  // `MediaItem` que le pasó el constructor (fijo mientras el sheet vive), así
-  // que al pasar a la siguiente canción con el sheet abierto la letra
-  // (y su resaltado) se quedaban congelados en la anterior. Ahora se
-  // escucha `audioHandler.mediaItem` y este campo es lo único que el resto
-  // de la clase lee — nunca `widget.mediaItem` fuera de `initState`.
-  late MediaItem _item;
-  StreamSubscription<MediaItem?>? _mediaItemSub;
-  bool _isLoading = true;
-  String? _lyricsText;
-  List<LyricLine> _parsedLines = [];
-  AppTextScale _lyricsScale = AppTextScale.normal;
-  int _activeIndex = -1;
-  bool _showTranslation = false;
-  bool _isTranslating = false;
-  List<String>? _translatedLines;
-  final ScrollController _scrollController = ScrollController();
-  final List<GlobalKey> _lyricKeys = [];
-  StreamSubscription<Duration>? _positionSub;
-  final ValueNotifier<Duration> _wordPosition = ValueNotifier(Duration.zero);
-  bool _userScrolling = false;
-  DateTime _lastScrollTime = DateTime.now();
-
+class _LyricsBottomSheetState extends State<LyricsBottomSheet> with LyricsMixin {
   @override
-  void initState() {
-    super.initState();
-    _item = widget.mediaItem;
-    // Antes esto vivía en un StreamBuilder<Duration> envolviendo TODA la
-    // ListView de letras, así que cada tick de posición (varias veces por
-    // segundo) reconstruía las líneas visibles enteras — con la traducción
-    // sumando un segundo Text por línea, el costo se duplicaba y el
-    // resaltado se sentía trabado/desincronizado. `_activeIndex` ahora es
-    // estado real: sólo dispara `setState` cuando la línea activa cambia de
-    // verdad (una vez cada tantos segundos), no en cada tick de posición.
-    _positionSub = widget.audioHandler.player.positionStream.listen(
-      _onPosition,
-    );
-    _mediaItemSub = widget.audioHandler.mediaItem.listen(_onMediaItemChanged);
-    _fetchLyrics();
-  }
-
-  void _onMediaItemChanged(MediaItem? item) {
-    if (item == null || item.id == _item.id) return;
-    final wasShowingTranslation = _showTranslation;
-    setState(() {
-      _item = item;
-      _isLoading = true;
-      _lyricsText = null;
-      _parsedLines = [];
-      _lyricKeys.clear();
-      _activeIndex = -1;
-      _translatedLines = null;
-      _showTranslation = false;
-    });
-    _fetchLyrics(reTranslateAfter: wasShowingTranslation);
-  }
-
-  void _onPosition(Duration position) {
-    _wordPosition.value = position;
-    if (_parsedLines.isEmpty) return;
-    int newActiveIndex = -1;
-    for (int i = 0; i < _parsedLines.length; i++) {
-      final lineTime = _parsedLines[i].time;
-      final nextLineTime = i < _parsedLines.length - 1
-          ? _parsedLines[i + 1].time
-          : const Duration(hours: 1);
-      if (position >= lineTime && position < nextLineTime) {
-        newActiveIndex = i;
-        break;
-      }
-    }
-    if (newActiveIndex != _activeIndex && newActiveIndex != -1) {
-      setState(() => _activeIndex = newActiveIndex);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _scrollToActiveLine(_activeIndex);
-      });
-    }
-  }
-
+  MediaItem get lyricsInitialItem => widget.mediaItem;
   @override
-  void dispose() {
-    _positionSub?.cancel();
-    _mediaItemSub?.cancel();
-    _scrollController.dispose();
-    _wordPosition.dispose();
-    super.dispose();
-  }
-
-  Widget _buildLineText(
-    int index,
-    LyricLine line,
-    bool isActive,
-    LyricsColors colors,
-  ) {
-    if (!isActive || line.words.isEmpty) {
-      return Text(line.text, textAlign: TextAlign.left);
-    }
-    final lineEnd =
-        line.wordsEnd ??
-        (index + 1 < _parsedLines.length
-            ? _parsedLines[index + 1].time
-            : line.words.last.start + const Duration(seconds: 4));
-    return ValueListenableBuilder<Duration>(
-      valueListenable: _wordPosition,
-      builder: (context, position, _) {
-        final p = wordProgressAt(line.words, lineEnd, position);
-        return Text.rich(
-          TextSpan(
-            children: [
-              for (var i = 0; i < line.words.length; i++)
-                TextSpan(
-                  text: line.words[i].text,
-                  style: TextStyle(
-                    color: i < p.index
-                        ? colors.active
-                        : i == p.index
-                        ? Color.lerp(colors.inactive, colors.active, p.progress)
-                        : colors.inactive,
-                  ),
-                ),
-            ],
-          ),
-          textAlign: TextAlign.left,
-        );
-      },
-    );
-  }
-
-  void _fetchLyrics({bool reTranslateAfter = false}) async {
-    // Se captura el id pedido: si la canción vuelve a cambiar mientras esta
-    // petición está en vuelo, la respuesta llega tarde y no debe pisar la
-    // letra de la canción que ya está sonando ahora.
-    final requestedSongId = _item.id;
-    try {
-      final lyrics = await LyricsService.instance.getLyrics(
-        songId: requestedSongId,
-        title: _item.title,
-        artist: _item.artist ?? '',
-        durationSeconds: _item.duration?.inSeconds ?? 0,
-      );
-      if (!mounted || _item.id != requestedSongId) return;
-
-      if (lyrics != null && lyrics.isNotEmpty) {
-        final lines = LyricsService.instance.parseLrc(lyrics);
-        setState(() {
-          _lyricsText = lyrics;
-          _parsedLines = lines;
-          _lyricKeys.clear();
-          _lyricKeys.addAll(List.generate(lines.length, (_) => GlobalKey()));
-          _isLoading = false;
-        });
-      } else {
-        setState(() {
-          _lyricsText = null;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      appLog('Error fetching lyrics: $e');
-      if (mounted && _item.id == requestedSongId) {
-        setState(() {
-          _lyricsText = null;
-          _isLoading = false;
-        });
-      }
-      return;
-    }
-    if (reTranslateAfter &&
-        _lyricsText != null &&
-        _item.id == requestedSongId) {
-      await _toggleTranslation();
-    }
-  }
-
-  Future<void> _toggleTranslation() async {
-    if (_lyricsText == null) return;
-    if (_showTranslation) {
-      setState(() => _showTranslation = false);
-      return;
-    }
-    if (_translatedLines != null) {
-      setState(() => _showTranslation = true);
-      return;
-    }
-
-    setState(() => _isTranslating = true);
-    final targetLang = context.read<SettingsProvider>().language.name;
-    final requestedSongId = _item.id;
-    final sourceLines = _parsedLines.isNotEmpty
-        ? _parsedLines.map((l) => l.text).toList()
-        : _lyricsText!.split('\n');
-    try {
-      final translated = await TranslationService.instance.translateLines(
-        songId: requestedSongId,
-        lines: sourceLines,
-        targetLang: targetLang,
-        onProgress: (partial) {
-          // Muestra la traducción a medida que van llegando las tandas, en
-          // vez de esperar a que la canción entera termine de traducirse.
-          if (!mounted || _item.id != requestedSongId) return;
-          setState(() {
-            _translatedLines = partial;
-            _showTranslation = true;
-            _isTranslating = false;
-          });
-        },
-      );
-      if (mounted && _item.id == requestedSongId) {
-        setState(() {
-          _translatedLines = translated;
-          _showTranslation = true;
-          _isTranslating = false;
-        });
-      }
-    } catch (e) {
-      appLog('Error traduciendo letra: $e');
-      if (mounted && _item.id == requestedSongId) {
-        setState(() => _isTranslating = false);
-      }
-    }
-  }
-
-  void _scrollToActiveLine(int index) {
-    if (index < 0 || index >= _lyricKeys.length) return;
-
-    if (_userScrolling &&
-        DateTime.now().difference(_lastScrollTime).inSeconds < 3) {
-      return;
-    }
-
-    _userScrolling = false;
-
-    final key = _lyricKeys[index];
-    if (key.currentContext != null) {
-      Scrollable.ensureVisible(
-        key.currentContext!,
-        duration: const Duration(milliseconds: 300),
-        alignment: 0.5,
-      );
-    }
-  }
+  AudioPlayerHandler get lyricsHandler => widget.audioHandler;
 
   @override
   Widget build(BuildContext context) {
@@ -1435,14 +848,14 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              widget.dominantColor.withValues(alpha: 0.4),
-              Colors.black.withValues(alpha: 0.82),
+              AppColors.artTint(widget.dominantColor),
+              AppColors.lyricsScrim,
             ],
             stops: const [0.0, 0.6],
           ),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.08),
+            color: AppColors.ink(0.08),
             width: 0.5,
           ),
         ),
@@ -1453,7 +866,7 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.white30,
+                color: AppColors.ink30,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -1471,23 +884,23 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text(
+                        Text(
                           'Letra',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: AppColors.onSurface,
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         Text(
                           [
-                            _item.title,
-                            if ((_item.artist ?? '').isNotEmpty) _item.artist!,
+                            lyricsItem.title,
+                            if ((lyricsItem.artist ?? '').isNotEmpty) lyricsItem.artist!,
                           ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white54,
+                          style: TextStyle(
+                            color: AppColors.ink54,
                             fontSize: 13,
                           ),
                         ),
@@ -1496,7 +909,7 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
                   ),
                   Row(
                     children: [
-                      if (_isTranslating)
+                      if (isTranslating)
                         const Padding(
                           padding: EdgeInsets.symmetric(horizontal: 12),
                           child: SizedBox(
@@ -1509,16 +922,16 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
                         IconButton(
                           icon: Icon(
                             Icons.translate_rounded,
-                            color: _showTranslation
+                            color: showTranslation
                                 ? AppTheme.playerAccent
-                                : Colors.white70,
+                                : AppColors.ink70,
                           ),
-                          onPressed: _lyricsText == null
+                          onPressed: lyricsText == null
                               ? null
-                              : _toggleTranslation,
+                              : toggleTranslation,
                         ),
                       IconButton(
-                        icon: const Icon(Icons.close, color: Colors.white70),
+                        icon: Icon(Icons.close, color: AppColors.ink70),
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                     ],
@@ -1526,7 +939,7 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
                 ],
               ),
             ),
-            const Divider(color: Colors.white12, height: 1),
+            Divider(color: AppColors.divider, height: 1),
             Expanded(child: _buildLyricsBody(context)),
           ],
         ),
@@ -1540,18 +953,18 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
   /// desborde el ancho de la columna izquierda del panel.
   double get _activeLineFontSize => lyricsLineFontSize(
     widget.cinemaMode ? 42 : 21,
-    _lyricsScale,
+    lyricsScale,
     cinemaMode: widget.cinemaMode,
   );
   double get _inactiveLineFontSize => lyricsLineFontSize(
     widget.cinemaMode ? 32 : 18,
-    _lyricsScale,
+    lyricsScale,
     cinemaMode: widget.cinemaMode,
   );
 
   Widget _buildLyricsBody(BuildContext context) {
-    final isSynced = _parsedLines.isNotEmpty;
-    _lyricsScale = context.select<SettingsProvider, AppTextScale>(
+    final isSynced = lyricLines.isNotEmpty;
+    lyricsScale = context.select<SettingsProvider, AppTextScale>(
       (s) => s.lyricsTextScale,
     );
     // `AnimatedDefaultTextStyle` reemplaza el estilo heredado del tema, y con
@@ -1564,46 +977,61 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
         (s) => s.areaColor(ColorArea.lyrics),
       ),
     );
-    return _isLoading
+    final sources = mixSources;
+    if (sources != null && !lyricsLoading) {
+      return MixSplitLyrics(
+        sources: sources,
+        fetch: fetchMixSideLyrics,
+        textColor: colors.plain,
+        headerColor: colors.active,
+        fontFamily: fontFamily,
+        fontSize: lyricsLineFontSize(
+          widget.cinemaMode ? 24 : 16,
+          lyricsScale,
+          cinemaMode: widget.cinemaMode,
+        ),
+      );
+    }
+    return lyricsLoading
         ? Center(
             child: CircularProgressIndicator(color: AppTheme.playerAccent),
           )
-        : _lyricsText == null
+        : lyricsText == null
         ? Center(
             child: Text(
               AppLocalizations.of(context)!.lyricsUnavailable,
-              style: const TextStyle(color: Colors.white38, fontSize: 16),
+              style: TextStyle(color: AppColors.ink38, fontSize: 16),
             ),
           )
         : NotificationListener<ScrollNotification>(
             onNotification: (notification) {
               if (notification is UserScrollNotification) {
-                _userScrolling = true;
-                _lastScrollTime = DateTime.now();
+                userScrolling = true;
+                lastScrollTime = DateTime.now();
               }
               return false;
             },
             child: isSynced
                 ? ListView.builder(
-                    controller: _scrollController,
-                    itemCount: _parsedLines.length,
+                    controller: lyricsScroll,
+                    itemCount: lyricLines.length,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 24,
                       vertical: 20,
                     ),
                     itemBuilder: (context, index) {
-                      final line = _parsedLines[index];
-                      final isActive = index == _activeIndex;
+                      final line = lyricLines[index];
+                      final isActive = index == activeLine;
 
                       return GestureDetector(
-                        key: _lyricKeys[index],
+                        key: lyricKeys[index],
                         onTap: () {
                           widget.audioHandler.seek(line.time);
                           setState(() {
-                            _activeIndex = index;
-                            _userScrolling = false;
+                            activeLine = index;
+                            userScrolling = false;
                           });
-                          _scrollToActiveLine(index);
+                          scrollToActiveLine(index);
                         },
                         child: AnimatedDefaultTextStyle(
                           duration: const Duration(milliseconds: 200),
@@ -1623,15 +1051,15 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _buildLineText(index, line, isActive, colors),
-                                if (_showTranslation &&
-                                    _translatedLines != null &&
-                                    index < _translatedLines!.length &&
-                                    _translatedLines![index].trim().isNotEmpty)
+                                buildLineText(index, line, isActive, colors),
+                                if (showTranslation &&
+                                    translatedLines != null &&
+                                    index < translatedLines!.length &&
+                                    translatedLines![index].trim().isNotEmpty)
                                   Padding(
                                     padding: const EdgeInsets.only(top: 4),
                                     child: Text(
-                                      _translatedLines![index],
+                                      translatedLines![index],
                                       textAlign: TextAlign.left,
                                       style: TextStyle(
                                         color: colors.translation,
@@ -1654,17 +1082,17 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
                   )
                 : SingleChildScrollView(
                     padding: const EdgeInsets.all(24.0),
-                    child: _showTranslation && _translatedLines != null
+                    child: showTranslation && translatedLines != null
                         ? Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: List.generate(
-                              _lyricsText!.split('\n').length,
+                              lyricsText!.split('\n').length,
                               (index) {
-                                final plainLines = _lyricsText!.split('\n');
+                                final plainLines = lyricsText!.split('\n');
                                 final original = plainLines[index];
                                 final translation =
-                                    index < _translatedLines!.length
-                                    ? _translatedLines![index]
+                                    index < translatedLines!.length
+                                    ? translatedLines![index]
                                     : '';
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 10),
@@ -1703,7 +1131,7 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
                             ),
                           )
                         : Text(
-                            _lyricsText!,
+                            lyricsText!,
                             style: TextStyle(
                               color: colors.plain,
                               fontSize: _inactiveLineFontSize,
@@ -1724,15 +1152,15 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
               Expanded(
                 child: Text(
                   [
-                    _item.title,
-                    if ((_item.artist ?? '').isNotEmpty) _item.artist!,
+                    lyricsItem.title,
+                    if ((lyricsItem.artist ?? '').isNotEmpty) lyricsItem.artist!,
                   ].join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  style: TextStyle(color: AppColors.ink54, fontSize: 12),
                 ),
               ),
-              if (_isTranslating)
+              if (isTranslating)
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 12),
                   child: SizedBox(
@@ -1747,11 +1175,11 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
                   visualDensity: VisualDensity.compact,
                   icon: Icon(
                     Icons.translate_rounded,
-                    color: _showTranslation
+                    color: showTranslation
                         ? AppTheme.playerAccent
-                        : Colors.white70,
+                        : AppColors.ink70,
                   ),
-                  onPressed: _lyricsText == null ? null : _toggleTranslation,
+                  onPressed: lyricsText == null ? null : toggleTranslation,
                 ),
               if (widget.expanded && widget.onToggleCinemaMode != null)
                 IconButton(
@@ -1766,7 +1194,7 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
                         : Icons.theaters_outlined,
                     color: widget.cinemaMode
                         ? AppTheme.playerAccent
-                        : Colors.white70,
+                        : AppColors.ink70,
                   ),
                   onPressed: () => widget.onToggleCinemaMode!(),
                 ),
@@ -1781,14 +1209,14 @@ class _LyricsBottomSheetState extends State<LyricsBottomSheet> {
                     widget.expanded
                         ? Icons.close_fullscreen_rounded
                         : Icons.open_in_full_rounded,
-                    color: Colors.white70,
+                    color: AppColors.ink70,
                   ),
                   onPressed: widget.onToggleExpanded,
                 ),
             ],
           ),
         ),
-        const Divider(color: Colors.white12, height: 1),
+        Divider(color: AppColors.divider, height: 1),
         Expanded(child: _buildLyricsBody(context)),
       ],
     );
@@ -1817,7 +1245,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
   // valor que usa Flutter internamente para ese caso.
   static const double _rowExtent = 72.0;
 
-  final ScrollController _scrollController = ScrollController();
+  final ScrollController lyricsScroll = ScrollController();
   bool _didInitialScroll = false;
 
   // Id of the song heard during an overlap (null outside one): the "now
@@ -1841,7 +1269,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
   @override
   void dispose() {
     widget.audioHandler.overlapView.removeListener(_onOverlap);
-    _scrollController.dispose();
+    lyricsScroll.dispose();
     super.dispose();
   }
 
@@ -1864,12 +1292,12 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) return;
+      if (!mounted || !lyricsScroll.hasClients) return;
       _didInitialScroll = true;
-      final viewport = _scrollController.position.viewportDimension;
+      final viewport = lyricsScroll.position.viewportDimension;
       final target = (index * _rowExtent - viewport / 2 + _rowExtent / 2)
-          .clamp(0.0, _scrollController.position.maxScrollExtent);
-      _scrollController.jumpTo(target);
+          .clamp(0.0, lyricsScroll.position.maxScrollExtent);
+      lyricsScroll.jumpTo(target);
     });
   }
 
@@ -1884,10 +1312,10 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
       child: Container(
         height: media.size.height * 0.85,
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.75),
+          color: AppColors.queueScrim,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.08),
+            color: AppColors.ink(0.08),
             width: 0.5,
           ),
         ),
@@ -1898,7 +1326,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.white30,
+                color: AppColors.ink30,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -1913,20 +1341,20 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                 children: [
                   Text(
                     l10n.queueTitle,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: AppColors.onSurface,
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white70),
+                    icon: Icon(Icons.close, color: AppColors.ink70),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ),
             ),
-            const Divider(color: Colors.white12, height: 1),
+            Divider(color: AppColors.divider, height: 1),
             Expanded(child: _buildQueueList(context)),
           ],
         ),
@@ -1944,7 +1372,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
           return Center(
             child: Text(
               l10n.queueEmpty,
-              style: const TextStyle(color: Colors.white38, fontSize: 16),
+              style: TextStyle(color: AppColors.ink38, fontSize: 16),
             ),
           );
         }
@@ -1957,7 +1385,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
 
             final editable = !widget.audioHandler.isStreamQueueActive;
             return ReorderableListView.builder(
-              scrollController: _scrollController,
+              scrollController: lyricsScroll,
               itemCount: list.length,
               onReorder: (oldIndex, newIndex) {
                 widget.audioHandler.moveQueueItem(oldIndex, newIndex);
@@ -1978,7 +1406,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                     alignment: Alignment.centerRight,
                     padding: const EdgeInsets.only(right: 20.0),
                     color: Colors.redAccent.withValues(alpha: 0.8),
-                    child: const Icon(Icons.delete, color: Colors.white),
+                    child: Icon(Icons.delete, color: Colors.white),
                   ),
                   onDismissed: (_) {
                     widget.audioHandler.removeQueueItem(item);
@@ -1986,7 +1414,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                   child: Material(
                     key: ValueKey('tile_${item.id}'),
                     color: isPlaying
-                        ? Colors.white.withValues(alpha: 0.06)
+                        ? AppColors.ink(0.06)
                         : Colors.transparent,
                     child: ListTile(
                       leading: ClipRRect(
@@ -2000,7 +1428,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                         style: TextStyle(
                           color: isPlaying
                               ? AppTheme.playerAccent
-                              : Colors.white,
+                              : AppColors.onSurface,
                           fontWeight: isPlaying
                               ? FontWeight.bold
                               : FontWeight.normal,
@@ -2014,16 +1442,16 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                         style: TextStyle(
                           color: isPlaying
                               ? AppTheme.playerAccent.withValues(alpha: 0.7)
-                              : Colors.white38,
+                              : AppColors.ink38,
                           fontSize: 13,
                         ),
                       ),
                       trailing: editable
                           ? ReorderableDragStartListener(
                               index: index,
-                              child: const Padding(
+                              child: Padding(
                                 padding: EdgeInsets.all(8.0),
-                                child: Icon(Icons.drag_handle, color: Colors.white38),
+                                child: Icon(Icons.drag_handle, color: AppColors.ink38),
                               ),
                             )
                           : null,
@@ -2055,7 +1483,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
 /// Seek bar con onda: la carga en segundo plano (Android y Windows, pistas
 /// locales) y mientras tanto, o si falla, queda el Slider. Recibe el stream de
 /// posición y el seek en vez del handler para poder probarlo sin audio real.
-class WaveformSeekSection extends StatefulWidget {
+class WaveformSeekSection extends StatelessWidget {
   final MediaItem mediaItem;
   final Stream<Duration> positionStream;
   final ValueChanged<Duration> onSeek;
@@ -2082,10 +1510,38 @@ class WaveformSeekSection extends StatefulWidget {
   });
 
   @override
-  State<WaveformSeekSection> createState() => _WaveformSeekSectionState();
+  Widget build(BuildContext context) => WaveformPeaks(
+        mediaItem: mediaItem,
+        loadPeaks: loadPeaks,
+        builder: (context, peaks) => StreamBuilder<Duration>(
+          stream: positionStream,
+          builder: (context, posSnapshot) => SeekBar(
+            inline: inline,
+            compact: compact,
+            position: posSnapshot.data ?? Duration.zero,
+            duration: mediaItem.duration ?? Duration.zero,
+            peaks: peaks,
+            activeColor: activeColor,
+            onChangeEnd: onSeek,
+          ),
+        ),
+      );
 }
 
-class _WaveformSeekSectionState extends State<WaveformSeekSection> {
+/// Los picos de la onda de [mediaItem] para dibujarla como se quiera; null
+/// mientras se calculan, si es streaming o si no se pueden sacar.
+class WaveformPeaks extends StatefulWidget {
+  final MediaItem mediaItem;
+  final Widget Function(BuildContext context, Uint8List? peaks) builder;
+  final Future<Uint8List?> Function(String songId, String path)? loadPeaks;
+
+  const WaveformPeaks({super.key, required this.mediaItem, required this.builder, this.loadPeaks});
+
+  @override
+  State<WaveformPeaks> createState() => _WaveformPeaksState();
+}
+
+class _WaveformPeaksState extends State<WaveformPeaks> {
   Uint8List? _peaks;
 
   @override
@@ -2095,7 +1551,7 @@ class _WaveformSeekSectionState extends State<WaveformSeekSection> {
   }
 
   @override
-  void didUpdateWidget(covariant WaveformSeekSection old) {
+  void didUpdateWidget(covariant WaveformPeaks old) {
     super.didUpdateWidget(old);
     if (old.mediaItem.id != widget.mediaItem.id) {
       _peaks = null;
@@ -2121,22 +1577,7 @@ class _WaveformSeekSectionState extends State<WaveformSeekSection> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<Duration>(
-      stream: widget.positionStream,
-      builder: (context, posSnapshot) {
-        return SeekBar(
-          inline: widget.inline,
-          compact: widget.compact,
-          position: posSnapshot.data ?? Duration.zero,
-          duration: widget.mediaItem.duration ?? Duration.zero,
-          peaks: _peaks,
-          activeColor: widget.activeColor,
-          onChangeEnd: widget.onSeek,
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => widget.builder(context, _peaks);
 }
 
 // --- SEEK BAR ---
@@ -2212,7 +1653,7 @@ class _SeekBarState extends State<SeekBar> {
               () => _dragValue = d?.inMilliseconds.toDouble(),
             ),
             activeColor: _activeColor,
-            inactiveColor: Colors.white24,
+            inactiveColor: AppColors.ink24,
             semanticsLabel: l10n.nowPlayingSeekLabel,
             semanticsValue: l10n.nowPlayingSeekValue(
               _formatDuration(widget.position),
@@ -2220,7 +1661,7 @@ class _SeekBarState extends State<SeekBar> {
             ),
           )
         : _buildSlider(context, maxMs, hasDuration, value);
-    const timeStyle = TextStyle(color: Colors.white54, fontSize: 12);
+    final timeStyle = TextStyle(color: AppColors.ink54, fontSize: 12);
     // Mientras se arrastra, el tiempo de la izquierda sigue al pulgar — si
     // no, la barra en línea (donde el número está pegado al slider) parece
     // no reaccionar hasta soltar.
@@ -2279,7 +1720,7 @@ class _SeekBarState extends State<SeekBar> {
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
         activeTrackColor: _activeColor,
-        inactiveTrackColor: Colors.white10,
+        inactiveTrackColor: AppColors.ink10,
         thumbColor: _activeColor,
       ),
       child: Slider(
@@ -2422,7 +1863,7 @@ class ArtistLink extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.center,
-      style: TextStyle(color: onTap == null ? Colors.grey[400] : Colors.grey[300], fontSize: fontSize),
+      style: TextStyle(color: onTap == null ? AppColors.grey(400) : AppColors.grey(300), fontSize: fontSize),
     );
     if (onTap == null) return text;
     return InkWell(
@@ -2437,7 +1878,7 @@ class ArtistLink extends StatelessWidget {
             const SizedBox(width: 2),
             busy
                 ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2))
-                : Icon(Icons.chevron_right, size: 18, color: Colors.grey[500]),
+                : Icon(Icons.chevron_right, size: 18, color: AppColors.grey(500)),
           ],
         ),
       ),

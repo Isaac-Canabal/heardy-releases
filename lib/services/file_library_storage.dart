@@ -155,6 +155,48 @@ class FileLibraryStorage implements LibraryStorage {
     return NewLibraryFile(uri: path, name: p.basename(path));
   }
 
+  @override
+  Future<NewLibraryFile> moveFile({
+    required String uri,
+    required String name,
+    required String parentUri,
+    required String destDirUri,
+  }) async {
+    if (p.equals(parentUri, destDirUri)) return NewLibraryFile(uri: uri, name: name);
+    final src = File(uri);
+    if (!await src.exists()) {
+      throw FileSystemException('El archivo a mover ya no existe', uri);
+    }
+    final length = await src.length();
+    await Directory(destDirUri).create(recursive: true);
+    final dest = _uniquePath(destDirUri, name);
+    try {
+      await src.rename(dest);
+    } on FileSystemException {
+      // `rename` falla entre volúmenes distintos: copiar, verificar y sólo
+      // entonces borrar el origen.
+      if (!await src.exists()) rethrow;
+      await src.copy(dest);
+      if (!await File(dest).exists() || await File(dest).length() != length) {
+        await _deleteQuietly(dest);
+        throw FileSystemException('La copia no coincide con el original', dest);
+      }
+      try {
+        await src.delete();
+      } catch (_) {
+        await _deleteQuietly(dest);
+        rethrow;
+      }
+    }
+    return NewLibraryFile(uri: dest, name: p.basename(dest));
+  }
+
+  Future<void> _deleteQuietly(String path) async {
+    try {
+      await File(path).delete();
+    } catch (_) {}
+  }
+
   /// Mismo criterio que el proveedor de documentos de Android ante una
   /// colisión de nombre: nunca pisa, prueba " (1)", " (2)"... hasta hallar
   /// uno libre.

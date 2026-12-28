@@ -17,6 +17,7 @@ import '../widgets/mix_editor_blocks.dart';
 import '../widgets/mix_editor_controls.dart';
 import '../widgets/mix_waveform_painter.dart';
 import 'heardy_mixer_result_screen.dart';
+import '../theme/app_colors.dart';
 import 'heardy_mixer_screen.dart'
     show MixerProgressPanel, MixerWarningsCard, mixerErrorText, mixerStageLabel, mixerStyleName;
 
@@ -71,6 +72,7 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
   void dispose() {
     _mixer.removeListener(_onMixerChanged);
     _mixer.discardPreview(notify: false);
+    _mixer.endEditSession();
     _ticks?.cancel();
     if (_ownsPlayer) _player?.dispose();
     super.dispose();
@@ -227,14 +229,14 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
                   padding: const EdgeInsets.fromLTRB(8, 12, kScreenGutter, 4),
                   child: Row(children: [
                     IconButton(
-                      icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                      icon: Icon(Icons.arrow_back_rounded, color: AppColors.onSurface),
                       onPressed: () => Navigator.of(context).maybePop(),
                     ),
                     Expanded(
                       child: Text(l10n.editorTitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
+                          style: TextStyle(color: AppColors.onSurface, fontFamily: AppTheme.displayFont, fontSize: 26, fontWeight: FontWeight.w800)),
                     ),
                     if (canEdit)
                       TextButton.icon(
@@ -262,13 +264,13 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
       if (error != null) ...[
         Text(mixerErrorText(l10n, error),
             key: const Key('editor_error'),
-            style: TextStyle(color: error == MixerErrorKind.cancelled ? Colors.white70 : Colors.orangeAccent.shade100)),
+            style: TextStyle(color: error == MixerErrorKind.cancelled ? AppColors.ink70 : AppColors.warningSoft)),
         const SizedBox(height: 12),
       ],
       AppTheme.gradientButton(
         onPressed: m.canAnalyze ? m.analyze : null,
         child: Text(l10n.mixerRetry,
-            key: const Key('editor_retry'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            key: const Key('editor_retry'), style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
       ),
     ]);
   }
@@ -294,13 +296,14 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
         totalBars: bounds.timelineBars,
         envelope: m.outputEnvelope,
         labels: [for (final s in plan.segments) mixBlockLabel(l10n, s, titles)],
+        barSec: barSeconds(plan.tempoBpm),
         onTapBar: (_) {},
       ),
       const SizedBox(height: 16),
       AppTheme.gradientButton(
         onPressed: _openResult,
         child: Text(l10n.editorViewResult,
-            key: const Key('editor_view_result'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            key: const Key('editor_view_result'), style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
       ),
       TextButton(key: const Key('editor_back_to_editing'), onPressed: m.backToEditing, child: Text(l10n.editorBackToEditor)),
     ]);
@@ -315,8 +318,8 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
         decoration: AppTheme.glassCard(highlighted: true),
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(l10n.editorListenPreparing, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-          if (stage != null) Text(mixerStageLabel(l10n, stage), style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          Text(l10n.editorListenPreparing, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
+          if (stage != null) Text(mixerStageLabel(l10n, stage), style: TextStyle(color: AppColors.ink70, fontSize: 13)),
           const SizedBox(height: 8),
           LinearProgressIndicator(value: m.fraction),
           Align(
@@ -344,21 +347,21 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
       AppTheme.gradientButton(
         onPressed: m.canStart ? _listen : null,
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(fresh && playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white),
+          Icon(fresh && playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: AppColors.onSurface),
           const SizedBox(width: 6),
-          Text(label, key: const Key('editor_listen'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+          Text(label, key: const Key('editor_listen'), style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
         ]),
       ),
       const SizedBox(height: 6),
       Text(note,
           key: const Key('editor_listen_status'),
           style: TextStyle(
-              color: status == MixPreviewStatus.stale ? Colors.orangeAccent.shade100 : Colors.white70, fontSize: 13)),
+              color: status == MixPreviewStatus.stale ? AppColors.warningSoft : AppColors.ink70, fontSize: 13)),
       if (fresh && _loaded && record != null)
         Text(
             l10n.editorListenPosition(clockText((_tick?.position.inMilliseconds ?? 0) / 1000), clockText(record.durationMs / 1000)),
             key: const Key('editor_listen_position'),
-            style: const TextStyle(color: Colors.white60, fontSize: 12)),
+            style: TextStyle(color: AppColors.ink60, fontSize: 12)),
     ]);
   }
 
@@ -374,7 +377,7 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
     final titles = _titles(m);
     final tempo = plan.tempoBpm;
     final fresh = m.previewStatus == MixPreviewStatus.fresh;
-    const hint = TextStyle(color: Colors.white60, fontSize: 12);
+    final hint = TextStyle(color: AppColors.ink60, fontSize: 12);
 
     // Mientras se prepara la escucha no se puede editar: se ve, pero apagado.
     Widget lock(Widget w, {Key? key}) =>
@@ -406,7 +409,7 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
         if (sel != null && fragment != null) ...[
           const SizedBox(height: 4),
           Text(l10n.editorSelectionBars(barTime(sel.start, tempo), barTime(sel.end, tempo), title),
-              key: Key('editor_selection_$song'), style: const TextStyle(color: Colors.white70, fontSize: 13)),
+              key: Key('editor_selection_$song'), style: TextStyle(color: AppColors.ink70, fontSize: 13)),
           Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             Draggable<MixFragmentDrag>(
               key: Key('editor_drag_$song'),
@@ -436,11 +439,11 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
           decoration: AppTheme.glassCard(),
           padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(l10n.editorGuideTitle, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            Text(l10n.editorGuideTitle, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
             for (final step in [l10n.editorGuide1, l10n.editorGuide2, l10n.editorGuide3])
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text(step, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                child: Text(step, style: TextStyle(color: AppColors.ink70, fontSize: 13)),
               ),
           ]),
         ),
@@ -448,7 +451,7 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
         if (error != null) ...[
           Text(mixerErrorText(l10n, error),
               key: const Key('editor_error'),
-              style: TextStyle(color: error == MixerErrorKind.cancelled ? Colors.white70 : Colors.orangeAccent.shade100)),
+              style: TextStyle(color: error == MixerErrorKind.cancelled ? AppColors.ink70 : AppColors.warningSoft)),
           const SizedBox(height: 12),
         ],
         if (m.editWarnings.isNotEmpty) ...[
@@ -462,11 +465,11 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
             decoration: AppTheme.glassCard(),
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(l10n.editorProblemsTitle, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              Text(l10n.editorProblemsTitle, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
               for (final p in problems) ...[
                 const SizedBox(height: 6),
                 Text(mixEditProblemText(l10n, p, plan: plan, titles: titles),
-                    style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                    style: TextStyle(color: AppColors.ink70, fontSize: 13)),
               ],
             ]),
           ),
@@ -485,7 +488,8 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
           playheadBar: fresh && _loaded ? playheadBar(_tick!.position.inMilliseconds, tempo) : null,
           onTap: (bar, index) => _tapLane(plan, bar, index),
           onDragStart: (i) => setState(() => _selected = i),
-          onMove: (i, bar) => _live(moveSegmentTo(_mixer.editPlan!, i, bar, bounds)),
+          barSec: barSeconds(tempo),
+          onMove: (i, sec) => _live(moveSegmentToSeconds(_mixer.editPlan!, i, sec, bounds)),
           onResizeStart: (i, bar) => _live(resizeSegmentStart(_mixer.editPlan!, i, bar, bounds)),
           onResizeEnd: (i, bar) => _live(resizeSegmentEnd(_mixer.editPlan!, i, bar, bounds)),
           onDragEnd: _mixer.endCoalescing,
@@ -520,7 +524,7 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
           children: [
             Text(l10n.editorAddHint, style: hint),
             const SizedBox(height: 8),
-            Text(l10n.editorAddWhat, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            Text(l10n.editorAddWhat, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
             Wrap(spacing: 8, children: [
               for (final layer in MixLayer.values)
                 ChoiceChip(
@@ -545,13 +549,13 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(l10n.mixerResultStyleUsed(mixerStyleName(l10n, style)),
-                    key: const Key('editor_style'), style: const TextStyle(color: Colors.white70)),
+                    key: const Key('editor_style'), style: TextStyle(color: AppColors.ink70)),
               ),
             MixBlockAdvancedControls(plan: plan, index: selected, bounds: bounds, titles: titles, onPlan: _apply),
             if (selected >= 0) const SizedBox(height: 12),
             MixPitchControls(plan: plan, titles: titles, onPlan: _apply),
             const SizedBox(height: 12),
-            Text(l10n.editorBaseSong, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            Text(l10n.editorBaseSong, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
             Text(l10n.editorBaseSongHint, style: hint),
             Wrap(spacing: 8, children: [
               for (final song in const ['a', 'b'])
@@ -563,14 +567,14 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
                 ),
             ]),
             const SizedBox(height: 12),
-            Text(l10n.editorAllBlocks, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            Text(l10n.editorAllBlocks, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
             for (var i = 0; i < plan.segments.length; i++)
               ListTile(
                 key: Key('editor_segment_$i'),
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 selected: i == selected,
-                selectedTileColor: Colors.white12,
+                selectedTileColor: AppColors.divider,
                 onTap: () => setState(() => _selected = i),
                 leading: Container(
                     width: 10,
@@ -578,7 +582,7 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
                     decoration: BoxDecoration(color: mixSongColor(plan.segments[i].song), shape: BoxShape.circle)),
                 title: Text(
                   '${mixBlockSentence(l10n, plan.segments[i], titles)} · ${mixBlockWhen(l10n, plan.segments[i], tempo)}',
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  style: TextStyle(color: AppColors.onSurface, fontSize: 13),
                 ),
               ),
           ],
@@ -593,7 +597,7 @@ class _HeardyMixerEditorScreenState extends State<HeardyMixerEditorScreen> {
                 }
               : null,
           child: Text(l10n.editorRender,
-              key: const Key('editor_render'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              key: const Key('editor_render'), style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
         )),
         lock(TextButton(key: const Key('editor_reset'), onPressed: _reset, child: Text(l10n.editorReset))),
       ],
@@ -615,11 +619,11 @@ class _Section extends StatelessWidget {
           child: Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
-              iconColor: Colors.white,
-              collapsedIconColor: Colors.white70,
+              iconColor: AppColors.onSurface,
+              collapsedIconColor: AppColors.ink70,
               expandedCrossAxisAlignment: CrossAxisAlignment.start,
               childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              title: Text(title, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
               children: children,
             ),
           ),
@@ -642,9 +646,9 @@ class _DragChip extends StatelessWidget {
           border: Border.all(color: color),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.drag_indicator_rounded, size: 18, color: Colors.white),
+          Icon(Icons.drag_indicator_rounded, size: 18, color: AppColors.onSurface),
           const SizedBox(width: 4),
-          Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+          Text(text, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w600)),
         ]),
       );
 }
@@ -655,7 +659,7 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+        child: Text(text, style: TextStyle(color: AppColors.onSurface, fontSize: 16, fontWeight: FontWeight.w700)),
       );
 }
 
@@ -666,7 +670,7 @@ class _Message extends StatelessWidget {
   Widget build(BuildContext context) => Center(
         child: Padding(
           padding: const EdgeInsets.all(kScreenGutter),
-          child: Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 15)),
+          child: Text(text, textAlign: TextAlign.center, style: TextStyle(color: AppColors.ink70, fontSize: 15)),
         ),
       );
 }

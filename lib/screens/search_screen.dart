@@ -1,21 +1,16 @@
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:audio_service/audio_service.dart';
 import '../models/song.dart';
-import '../providers/music_provider.dart';
-import '../providers/settings_provider.dart';
 import '../services/audio_player_handler.dart';
-import '../services/database_helper.dart';
 import '../services/download_source.dart';
 import '../services/explore_logic.dart';
-import '../models/explore.dart';
 import '../screens/explore_artist_screen.dart';
 import '../screens/explore_collection_screen.dart';
 import '../services/stream_resolver.dart';
+import '../skins/skin_slot.dart';
 import '../theme/app_theme.dart';
-import '../widgets/desktop_shell_scope.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/remote_track_actions_mixin.dart';
 import '../widgets/remote_track_tile.dart';
@@ -23,11 +18,10 @@ import '../widgets/song_tile.dart';
 import '../l10n/app_localizations.dart';
 import '../widgets/desktop_horizontal_scroller.dart';
 import '../widgets/max_width_center.dart';
-import '../services/friendly_error.dart';
-import '../services/input_sanitizer.dart';
-
-/// Local o remoto: qué colección está mirando la pestaña de búsqueda.
-enum _SearchScope { local, youtube }
+import '../models/guide.dart';
+import '../widgets/guide_target.dart';
+import '../theme/app_colors.dart';
+import 'logic/search_flow_mixin.dart';
 
 /// Búsqueda con dos pestañas: local (sobre la biblioteca ya indexada, sin
 /// red) y YouTube (vía [DownloadSource], para descargar sin tener que pegar
@@ -47,166 +41,27 @@ class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key, this.initialQuery, this.standalone = false});
 
   static Route<void> route({String? initialQuery}) => MaterialPageRoute<void>(
-        builder: (_) => SearchScreen(initialQuery: initialQuery, standalone: true),
+        builder: (_) => SkinSlot(
+          skinned: (context, skin) => skin.search(context, initialQuery: initialQuery),
+          original: (_) => SearchScreen(initialQuery: initialQuery, standalone: true),
+        ),
       );
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends State<SearchScreen> with RemoteTrackActionsMixin<SearchScreen> {
-  final _controller = TextEditingController();
-  List<Song> _allSongs = [];
-  String _query = '';
-  bool _loading = true;
-  // -1 so the very first build (version starts at 0 in MusicProvider)
-  // triggers the initial load too — one mechanism for both "first open"
-  // and "reload after a scan", instead of an initState that only ever
-  // saw whatever existed at cold start (IndexedStack keeps this screen
-  // alive, so initState never runs again).
-  int _loadedVersion = -1;
-
-  _SearchScope _scope = _SearchScope.local;
-  Timer? _debounce;
-  SearchKind _kind = SearchKind.songs;
-  ExploreSearchResults _exploreResults = const ExploreSearchResults();
-  List<RemoteTrack> _youtubeResults = [];
-  bool _youtubeLoading = false;
-  String? _youtubeError;
-  // Descarta una respuesta que llega tarde de una búsqueda ya superada por
-  // una más nueva — sin esto, escribir rápido puede hacer que el resultado
-  // de la letra "b" pise al de "bon" si "b" tarda más en volver.
-  int _searchGeneration = 0;
+class _SearchScreenState extends State<SearchScreen> with RemoteTrackActionsMixin<SearchScreen>, SearchFlowMixin<SearchScreen> {
   @override
-  void initState() {
-    super.initState();
-    initRemoteTrackActions();
-    final initial = sanitizeSearchInput(widget.initialQuery ?? '');
-    if (initial.isNotEmpty) {
-      _query = initial;
-      _controller.text = initial;
-      _scope = _SearchScope.youtube;
-      _scheduleYoutubeSearch();
-    }
-  }
+  String? get initialSearchQuery => widget.initialQuery;
 
-  @override
-  Iterable<RemoteTrack> get streamErrorLookupTracks => _youtubeResults;
-
-  @override
-  void dispose() {
-    disposeRemoteTrackActions();
-    _controller.dispose();
-    _debounce?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    final songs = await DatabaseHelper.instance.getSongs();
-    if (!mounted) return;
-    setState(() {
-      _allSongs = songs.where((s) => !s.missing).toList();
-      _loading = false;
-    });
-  }
-
-  List<Song> _matches() => localSearchMatches(_allSongs, _query);
-
-  Future<void> _play(Song song, List<Song> results) async {
-    DesktopShellScope.maybeOf(context)?.openNowPlaying();
-    final audioHandler = context.read<AudioPlayerHandler>();
-    final albumLabel = AppLocalizations.of(context)!.searchResultsAlbumLabel;
-    await context.read<MusicProvider>().playSearchResults(results, song, audioHandler, albumLabel);
-  }
-
-  void _onQueryChanged(String value) {
-    setState(() => _query = sanitizeSearchInput(value));
-    if (_scope == _SearchScope.youtube) _scheduleYoutubeSearch();
-  }
-
-  void _switchScope(_SearchScope scope) {
-    setState(() => _scope = scope);
-    if (scope == _SearchScope.youtube && _query.isNotEmpty && _youtubeResults.isEmpty && _exploreResults.isEmpty) {
-      _scheduleYoutubeSearch();
-    }
-  }
-
-  void _switchKind(SearchKind kind) {
-    if (kind == _kind) return;
-    setState(() {
-      _kind = kind;
-      _youtubeResults = [];
-      _exploreResults = const ExploreSearchResults();
-      _youtubeError = null;
-    });
-    _debounce?.cancel();
-    if (_query.isNotEmpty) {
-      _runYoutubeSearch();
-    } else {
-      _searchGeneration++;
-    }
-  }
-
-  void _scheduleYoutubeSearch() {
-    _debounce?.cancel();
-    if (_query.isEmpty) {
-      setState(() {
-        _youtubeResults = [];
-        _exploreResults = const ExploreSearchResults();
-        _youtubeError = null;
-        _youtubeLoading = false;
-      });
-      return;
-    }
-    // Espera a que el usuario deje de escribir en vez de buscar en cada
-    // pulsación — cada búsqueda es una petición real al servidor.
-    _debounce = Timer(const Duration(milliseconds: 500), _runYoutubeSearch);
-  }
-
-  Future<void> _runYoutubeSearch() async {
-    final query = _query;
-    final kind = _kind;
-    final generation = ++_searchGeneration;
-    setState(() {
-      _youtubeLoading = true;
-      _youtubeError = null;
-    });
-    try {
-      final source = context.read<DownloadSource>();
-      final exploreKind = exploreKindFor(kind);
-      if (exploreKind == null) {
-        final maxResults = context.read<SettingsProvider>().maxSearchResults;
-        final results = await source.search(query, limit: maxResults);
-        if (!mounted || !isCurrentSearch(generation, _searchGeneration)) return;
-        setState(() => _youtubeResults = results);
-      } else {
-        final results = await source.exploreSearch(query, exploreKind, country: deviceExploreCountry());
-        if (!mounted || !isCurrentSearch(generation, _searchGeneration)) return;
-        setState(() => _exploreResults = results);
-      }
-    } on DownloadSourceException catch (e) {
-      if (!mounted || !isCurrentSearch(generation, _searchGeneration)) return;
-      setState(() => _youtubeError = localizedErrorReport(AppLocalizations.of(context)!, e));
-    } catch (e) {
-      if (!mounted || !isCurrentSearch(generation, _searchGeneration)) return;
-      setState(() => _youtubeError = AppLocalizations.of(context)!.searchFailedGeneric(localizedErrorReport(AppLocalizations.of(context)!, e)));
-    } finally {
-      if (mounted && isCurrentSearch(generation, _searchGeneration)) {
-        setState(() => _youtubeLoading = false);
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final audioHandler = context.watch<AudioPlayerHandler>();
-    final libraryVersion = context.watch<MusicProvider>().librarySongsVersion;
     final l10n = AppLocalizations.of(context)!;
-    if (_loadedVersion != libraryVersion) {
-      _loadedVersion = libraryVersion;
-      _load();
-    }
-    final results = _matches();
+    syncLibrary();
+    final results = localMatches();
 
     final body = SafeArea(
       child: Column(
@@ -224,9 +79,9 @@ class _SearchScreenState extends State<SearchScreen> with RemoteTrackActionsMixi
                   ),
                 Text(
                   l10n.searchTitle,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
+                  style: TextStyle(
+                    color: AppColors.onSurface,
+                    fontFamily: AppTheme.displayFont, fontSize: 28,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
                   ),
@@ -236,39 +91,39 @@ class _SearchScreenState extends State<SearchScreen> with RemoteTrackActionsMixi
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(kScreenGutter, 16, kScreenGutter, 0),
-            child: SegmentedButton<_SearchScope>(
+            child: GuideTarget(GuideTargetId.searchScope, child: SegmentedButton<SearchScope>(
               segments: [
                 ButtonSegment(
-                  value: _SearchScope.local,
+                  value: SearchScope.local,
                   icon: const Icon(Icons.folder_rounded, size: 16),
                   label: Text(l10n.searchLocalTab),
                 ),
                 ButtonSegment(
-                  value: _SearchScope.youtube,
+                  value: SearchScope.youtube,
                   icon: const Icon(Icons.cloud_rounded, size: 16),
                   label: Text(l10n.searchInternetTab),
                 ),
               ],
-              selected: {_scope},
-              onSelectionChanged: (selection) => _switchScope(selection.first),
-            ),
+              selected: {searchScope},
+              onSelectionChanged: (selection) => switchSearchScope(selection.first),
+            )),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(kScreenGutter, 14, kScreenGutter, 8),
             child: TextField(
               key: const Key('search_field'),
-              controller: _controller,
-              onChanged: _onQueryChanged,
-              style: const TextStyle(color: Colors.white),
+              controller: searchController,
+              onChanged: onSearchChanged,
+              style: TextStyle(color: AppColors.onSurface),
               decoration: InputDecoration(
-                hintText: _scope == _SearchScope.local ? l10n.searchLocalHint : l10n.searchYoutubeHint,
+                hintText: searchScope == SearchScope.local ? l10n.searchLocalHint : l10n.searchYoutubeHint,
                 prefixIcon: Icon(Icons.search_rounded, color: AppTheme.primaryLight),
-                suffixIcon: _controller.text.isNotEmpty
+                suffixIcon: searchController.text.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear_rounded),
                         onPressed: () {
-                          _controller.clear();
-                          _onQueryChanged('');
+                          searchController.clear();
+                          onSearchChanged('');
                         },
                       )
                     : null,
@@ -276,10 +131,10 @@ class _SearchScreenState extends State<SearchScreen> with RemoteTrackActionsMixi
               ),
             ),
           ),
-          if (_scope == _SearchScope.youtube) _buildKindChips(l10n),
+          if (searchScope == SearchScope.youtube) _buildKindChips(l10n),
           Expanded(
-            child: _scope == _SearchScope.local
-                ? (_loading ? const Center(child: CircularProgressIndicator()) : _buildLocalContent(results, audioHandler))
+            child: searchScope == SearchScope.local
+                ? (libraryLoading ? const Center(child: CircularProgressIndicator()) : _buildLocalContent(results, audioHandler))
                 : _buildYoutubeContent(),
           ),
         ],
@@ -319,8 +174,8 @@ class _SearchScreenState extends State<SearchScreen> with RemoteTrackActionsMixi
               child: ChoiceChip(
                 key: Key('search_kind_${kind.name}'),
                 label: Text(labels[kind]!),
-                selected: _kind == kind,
-                onSelected: (_) => _switchKind(kind),
+                selected: searchKind == kind,
+                onSelected: (_) => switchSearchKind(kind),
               ),
             ),
         ],
@@ -330,11 +185,11 @@ class _SearchScreenState extends State<SearchScreen> with RemoteTrackActionsMixi
 
   Widget _buildLocalContent(List<Song> results, AudioPlayerHandler audioHandler) {
     final l10n = AppLocalizations.of(context)!;
-    if (_query.isEmpty) {
+    if (searchQuery.isEmpty) {
       return _buildHint(Icons.search_rounded, l10n.searchLocalEmptyTitle, l10n.searchLocalEmptySubtitle);
     }
     if (results.isEmpty) {
-      return _buildHint(Icons.music_note_outlined, l10n.playlistNoResultsTitle, l10n.searchNoResultsSubtitle(_query));
+      return _buildHint(Icons.music_note_outlined, l10n.playlistNoResultsTitle, l10n.searchNoResultsSubtitle(searchQuery));
     }
     return StreamBuilder<MediaItem?>(
       stream: audioHandler.mediaItem,
@@ -348,7 +203,7 @@ class _SearchScreenState extends State<SearchScreen> with RemoteTrackActionsMixi
             return SongTile(
               song: song,
               isPlaying: song.id == currentId,
-              onTap: () => _play(song, results),
+              onTap: () => playLocalResult(song, results),
             );
           },
         );
@@ -358,34 +213,34 @@ class _SearchScreenState extends State<SearchScreen> with RemoteTrackActionsMixi
 
   Widget _buildYoutubeContent() {
     final l10n = AppLocalizations.of(context)!;
-    if (_query.isEmpty) {
+    if (searchQuery.isEmpty) {
       return _buildHint(Icons.cloud_outlined, l10n.searchYoutubeEmptyTitle, l10n.searchYoutubeEmptySubtitle);
     }
-    final isSongs = _kind == SearchKind.songs;
-    if (_youtubeLoading && (isSongs ? _youtubeResults.isEmpty : _exploreResults.isEmpty)) {
+    final isSongs = searchKind == SearchKind.songs;
+    if (youtubeLoading && (isSongs ? youtubeResults.isEmpty : exploreResults.isEmpty)) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_youtubeError != null) {
-      return _buildHint(Icons.error_outline_rounded, l10n.searchFailedTitle, _youtubeError!);
+    if (youtubeError != null) {
+      return _buildHint(Icons.error_outline_rounded, l10n.searchFailedTitle, youtubeError!);
     }
-    if (isSongs ? _youtubeResults.isEmpty : _exploreResults.isEmpty) {
-      return _buildHint(Icons.music_note_outlined, l10n.playlistNoResultsTitle, l10n.searchNoResultsSubtitle(_query));
+    if (isSongs ? youtubeResults.isEmpty : exploreResults.isEmpty) {
+      return _buildHint(Icons.music_note_outlined, l10n.playlistNoResultsTitle, l10n.searchNoResultsSubtitle(searchQuery));
     }
     if (!isSongs) return _buildExploreResults();
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(kScreenGutter, 8, kScreenGutter, 90),
-      itemCount: _youtubeResults.length,
+      itemCount: youtubeResults.length,
       itemBuilder: (context, index) => RemoteTrackTile(
-        track: _youtubeResults[index],
-        onDownload: () => downloadRemoteTrack(_youtubeResults[index]),
-        onListen: streamingSupported ? () => listenRemoteTrack(_youtubeResults[index]) : null,
-        isLoadingStream: streamingTrackId == _youtubeResults[index].id,
+        track: youtubeResults[index],
+        onDownload: () => downloadRemoteTrack(youtubeResults[index]),
+        onListen: streamingSupported ? () => listenRemoteTrack(youtubeResults[index]) : null,
+        isLoadingStream: streamingTrackId == youtubeResults[index].id,
       ),
     );
   }
 
   Widget _buildExploreResults() {
-    final r = _exploreResults;
+    final r = exploreResults;
     final source = context.read<DownloadSource>();
     final tiles = <Widget>[
       for (final p in r.playlists)
@@ -454,18 +309,18 @@ class _SearchScreenState extends State<SearchScreen> with RemoteTrackActionsMixi
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 72, color: Colors.white.withValues(alpha: 0.3)),
+            Icon(icon, size: 72, color: AppColors.ink(0.3)),
             const SizedBox(height: 16),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 17, fontWeight: FontWeight.w600),
+              style: TextStyle(color: AppColors.ink(0.6), fontSize: 17, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.35), fontSize: 13),
+              style: TextStyle(color: AppColors.ink(0.35), fontSize: 13),
             ),
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 20),
@@ -503,8 +358,8 @@ class _ExploreResultTile extends StatelessWidget {
     final placeholder = Container(
       width: 52,
       height: 52,
-      color: Colors.white.withValues(alpha: 0.08),
-      child: Icon(circular ? Icons.person_rounded : Icons.library_music_rounded, color: Colors.white38),
+      color: AppColors.ink(0.08),
+      child: Icon(circular ? Icons.person_rounded : Icons.library_music_rounded, color: AppColors.ink38),
     );
     final cover = thumbnailUrl.isEmpty
         ? placeholder
@@ -518,16 +373,16 @@ class _ExploreResultTile extends StatelessWidget {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: ClipRRect(borderRadius: BorderRadius.circular(circular ? 26 : 8), child: cover),
-      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white)),
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.onSurface)),
       subtitle: subtitle.isEmpty
           ? null
           : Text(
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+              style: TextStyle(color: AppColors.ink(0.5)),
             ),
-      trailing: Icon(Icons.chevron_right_rounded, color: Colors.white.withValues(alpha: 0.4)),
+      trailing: Icon(Icons.chevron_right_rounded, color: AppColors.ink(0.4)),
       onTap: onTap,
     );
   }

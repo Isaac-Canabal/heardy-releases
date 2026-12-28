@@ -5,6 +5,7 @@ import '../l10n/app_localizations.dart';
 import '../models/explore.dart';
 import '../providers/download_provider.dart';
 import '../services/database_helper.dart';
+import '../providers/auth_provider.dart';
 import '../services/download_source.dart';
 import '../services/explore_logic.dart';
 import '../services/friendly_error.dart';
@@ -16,6 +17,7 @@ import '../widgets/playlist_target_sheet.dart';
 import '../widgets/remote_track_actions_mixin.dart';
 import '../widgets/remote_track_tile.dart';
 import '../widgets/skeleton_box.dart';
+import '../theme/app_colors.dart';
 
 /// Playlist o álbum de YouTube Music. El [loader] se inyecta para que las dos
 /// colecciones compartan pantalla.
@@ -181,21 +183,21 @@ class _ExploreCollectionScreenState extends State<ExploreCollectionScreen>
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800),
+            style: TextStyle(color: AppColors.onSurface, fontSize: 22, fontWeight: FontWeight.w800),
           ),
           if (widget.subtitle.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
               widget.subtitle,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 14),
+              style: TextStyle(color: AppColors.ink(0.55), fontSize: 14),
             ),
           ],
           if (collection != null) ...[
             const SizedBox(height: 4),
             Text(
               l10n.exploreCollectionTracks(collection.tracks.length),
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 13),
+              style: TextStyle(color: AppColors.ink(0.4), fontSize: 13),
             ),
           ],
           if (canDownloadAll) ...[
@@ -260,9 +262,9 @@ class _ExploreCollectionScreenState extends State<ExploreCollectionScreen>
             child: Column(
               children: [
                 Text(
-                  _error == null ? '' : localizedErrorReport(l10n, _error!),
+                  _error == null ? '' : localizedExploreError(l10n, _error!, signedIn: context.read<HeardyAuthProvider>().isReady),
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 13),
+                  style: TextStyle(color: AppColors.ink(0.55), fontSize: 13),
                 ),
                 const SizedBox(height: 12),
                 FilledButton(
@@ -285,7 +287,7 @@ class _ExploreCollectionScreenState extends State<ExploreCollectionScreen>
             child: Text(
               l10n.exploreCollectionEmpty,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 14),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 14),
             ),
           ),
         ),

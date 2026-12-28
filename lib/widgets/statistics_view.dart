@@ -8,6 +8,7 @@ import '../models/statistics_data.dart';
 import '../services/artist_photo_cache.dart';
 import '../services/statistics_service.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 /// La tarjeta de estadísticas, extraída de `settings_screen.dart` para que la
 /// puedan reutilizar tal cual el perfil de un amigo y la imagen que se
@@ -99,7 +100,7 @@ class StatisticsView extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.7),
+                  color: AppColors.ink(0.7),
                   fontSize: 13,
                 ),
               ),
@@ -146,7 +147,7 @@ class StatisticsView extends StatelessWidget {
         child: Text(
           l10n.statsEmptyHint,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.45),
+            color: AppColors.ink(0.45),
             fontSize: 13,
           ),
         ),
@@ -218,7 +219,7 @@ class StatisticsView extends StatelessWidget {
                   expanded
                       ? Icons.keyboard_arrow_up_rounded
                       : Icons.keyboard_arrow_down_rounded,
-                  color: Colors.white.withValues(alpha: 0.5),
+                  color: AppColors.ink(0.5),
                 ),
                 onPressed: onToggleExpanded,
               ),
@@ -231,7 +232,7 @@ class StatisticsView extends StatelessWidget {
   Widget _listLabel(String text) => Text(
         text,
         style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.55),
+          color: AppColors.ink(0.55),
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
@@ -249,7 +250,7 @@ class PeriodToggle extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
+        color: AppColors.ink(0.06),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -296,7 +297,7 @@ class PeriodChip extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              color: selected ? Colors.white : Colors.white.withValues(alpha: 0.5),
+              color: selected ? AppColors.onSurface : AppColors.ink(0.5),
               fontSize: 12,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             ),
@@ -324,7 +325,7 @@ class StatMiniCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: AppColors.ink(0.04),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -334,8 +335,8 @@ class StatMiniCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             value,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: AppColors.onSurface,
               fontSize: 20,
               fontWeight: FontWeight.w700,
             ),
@@ -344,7 +345,7 @@ class StatMiniCard extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: AppColors.ink(0.45),
               fontSize: 11,
             ),
           ),
@@ -387,8 +388,8 @@ class TopArtistRow extends StatelessWidget {
               name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontWeight: FontWeight.w600,
                 fontSize: 14,
               ),
@@ -468,7 +469,7 @@ class _ArtistAvatarState extends State<_ArtistAvatar> {
       ),
       child: Icon(
         Icons.person_rounded,
-        color: Colors.white.withValues(alpha: 0.7),
+        color: AppColors.onPrimary.withValues(alpha: 0.7),
         size: 20,
       ),
     );
@@ -509,8 +510,8 @@ class TopSongRow extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: AppColors.onSurface,
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
                   ),
@@ -520,7 +521,7 @@ class TopSongRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.45),
+                    color: AppColors.ink(0.45),
                     fontSize: 12,
                   ),
                 ),
@@ -559,7 +560,7 @@ class TopSongRow extends StatelessWidget {
       ),
       child: Icon(
         Icons.music_note_rounded,
-        color: Colors.white.withValues(alpha: 0.7),
+        color: AppColors.onPrimary.withValues(alpha: 0.7),
         size: 20,
       ),
     );
@@ -578,7 +579,7 @@ class _RankLabel extends StatelessWidget {
       child: Text(
         '$rank',
         style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.4),
+          color: AppColors.ink(0.4),
           fontSize: 13,
           fontWeight: FontWeight.w600,
         ),

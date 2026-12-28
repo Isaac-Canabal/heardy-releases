@@ -27,6 +27,9 @@ class RenderedBus {
 
   /// Muestra de la salida en la que empieza el compás [bar] del plan.
   int sampleOfBar(int bar) => offset + bar * targetBar - startSample;
+
+  /// Muestra de la salida en la que empieza el tramo [s]: su compás más su desplazamiento en segundos.
+  int sampleOfSeg(MixSeg s) => sampleOfBar(s.out) + (s.outOffsetSec * kMixSampleRate).round();
 }
 
 /// [semitones] transpone la canción que no es base y [semitonesBase] la base
@@ -54,6 +57,7 @@ RenderedBus renderPlan(List<MixSeg> segs, MixSong base,
   final off = (base.downbeat * sr * baseScale).round(); // la base suena desde su muestra 0
   final int len = totalBars * targetBar + (math.max<int>(0, tailExtra) * baseScale).round() + off;
   final busL = Float32List(math.max(0, len)), busR = Float32List(math.max(0, len));
+  final barSec = targetBar / sr;
   final pulse = targetBar / 8; // pulso real (8 por compás a medio tiempo)
   final hp = (pulse / 2).round(), bassLead = (1.5 * pulse).round(), ramp = (0.015 * sr).round();
   var done = 0;
@@ -64,17 +68,26 @@ RenderedBus renderPlan(List<MixSeg> segs, MixSong base,
       continue;
     }
     final st = song.stem(s.kind);
-    // El grave solo se adelanta a salir si lo siguiente es otra canción.
+    // El grave solo se adelanta a salir si lo siguiente es otra canción. Los
+    // tramos corridos en segundos se comparan por su posición real.
+    final startSec = s.startSeconds(barSec);
+    bool meets(double endSec, double nextStartSec) => (endSec - nextStartSec).abs() < kMixStartEpsilonSec;
     final nextOther = s.kind != MixLayer.vocals &&
-        segs.any((x) => x.kind != MixLayer.vocals && x.out == s.out + s.bars && x.song != song);
+        segs.any((x) =>
+            x.kind != MixLayer.vocals && x.song != song && meets(startSec + s.bars * barSec, x.startSeconds(barSec)));
     final prevOther = s.kind != MixLayer.vocals &&
-        segs.any((x) => x.kind != MixLayer.vocals && x.out + x.bars == s.out && x.song != song);
-    final first = s.out == 0, last = s.toEnd;
+        segs.any((x) =>
+            x.kind != MixLayer.vocals && x.song != song && meets(x.startSeconds(barSec) + x.bars * barSec, startSec));
+    final first = s.startsAtZero, last = s.toEnd;
+    // La base suena desde su muestra 0 solo si el tramo que abre la mezcla es su comienzo; uno que
+    // viene de más adentro (p. ej. un final movido al principio) respeta su origen.
+    final fromZero = first && song == base && s.src == 0;
     final preBars = first ? 0.0 : (s.kind == MixLayer.vocals ? s.leadIn : hp / targetBar);
     final postBars = last ? 0.0 : hp / targetBar;
-    final s0 = first && song == base ? 0 : song.barSample(s.src - preBars);
+    final s0 = fromZero ? 0 : song.barSample(s.src - preBars);
     final s1 = last ? st.length : song.barSample(s.src + s.bars + postBars);
-    final o0 = first && song == base ? 0 : off + ((s.out - preBars) * targetBar).round();
+    // El desplazamiento en segundos se suma en muestras: mueve el tramo exactamente round(s * sr).
+    final o0 = fromZero ? 0 : off + ((s.out - preBars) * targetBar).round() + (s.outOffsetSec * sr).round();
     Clip clip;
     if (song == base) {
       clip = slice(st.l, st.r, s0, s1);
@@ -97,7 +110,7 @@ RenderedBus renderPlan(List<MixSeg> segs, MixSong base,
     }
     final g = fromDb(song.gainDb + s.db);
     final startB = first ? 0 : (preBars * targetBar).round(); // índice del downbeat de entrada
-    final endB = startB + (first && song == base ? off : 0) + s.bars * targetBar; // downbeat de salida
+    final endB = startB + (fromZero ? off : 0) + s.bars * targetBar; // downbeat de salida
     final tw = TransitionWeights(
       first: first,
       last: last,
@@ -109,6 +122,8 @@ RenderedBus renderPlan(List<MixSeg> segs, MixSong base,
       hp: hp,
       bassLead: bassLead,
       ramp: ramp,
+      // Corta a mitad de canción en el primer instante de la mezcla: sin esto entra con un clic.
+      entryRamp: first && s.src > 0 ? ramp : 0,
     );
     for (var i = 0; i < clip.length; i++) {
       final o = o0 + i;
@@ -174,6 +189,7 @@ class TransitionWeights {
     required this.hp,
     required this.bassLead,
     required this.ramp,
+    this.entryRamp = 0,
   });
 
   /// Primer tramo (empieza en la muestra 0) o el que sigue hasta el final.
@@ -188,6 +204,9 @@ class TransitionWeights {
 
   /// Medio pulso (el corte dura un pulso), adelanto del grave saliente y rampa.
   final int hp, bassLead, ramp;
+
+  /// Muestras de fundido de entrada lineal; solo el tramo que abre la mezcla a mitad de canción lo pide.
+  final int entryRamp;
   double w = 1, wb = 1;
 
   void at(int i) {
@@ -225,6 +244,11 @@ class TransitionWeights {
         if (i >= cut) wb = 0;
         if (i < cut && i >= cut - ramp) wb *= (cut - i) / ramp;
       }
+    }
+    if (i < entryRamp) {
+      final t = i / entryRamp;
+      w *= t;
+      wb *= t;
     }
     this.w = w;
     this.wb = wb;

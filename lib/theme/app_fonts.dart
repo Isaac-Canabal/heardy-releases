@@ -115,3 +115,11 @@ void registerFontLicenses() {
     }
   });
 }
+
+/// Licencia de una tipografía o recurso de un tema, para la pantalla de
+/// licencias. [asset] es un .txt de `assets/skins/<id>/`.
+void registerAssetLicense(String name, String asset) {
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([name], await rootBundle.loadString(asset));
+  });
+}

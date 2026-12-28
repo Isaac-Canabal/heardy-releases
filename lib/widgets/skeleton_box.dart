@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_colors.dart';
 
 /// Bloque gris que pulsa mientras llega el contenido real. Sin paquetes: un
 /// único controlador por caja basta para las pocas que hay en pantalla.
@@ -42,7 +43,7 @@ class _SkeletonBoxState extends State<SkeletonBox> with SingleTickerProviderStat
           width: widget.width,
           height: widget.height,
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: alpha),
+            color: AppColors.ink(alpha),
             shape: widget.circle ? BoxShape.circle : BoxShape.rectangle,
             borderRadius: widget.circle ? null : BorderRadius.circular(widget.radius),
           ),

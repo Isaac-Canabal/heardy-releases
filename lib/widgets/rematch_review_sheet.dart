@@ -8,6 +8,7 @@ import '../services/match_scoring.dart';
 import '../services/rematch_service.dart';
 import '../theme/app_theme.dart';
 import 'match_alternatives_sheet.dart';
+import '../theme/app_colors.dart';
 
 /// Una canción que el usuario confirmó cambiar y el vídeo que la sustituye.
 class RematchReplacement {
@@ -129,7 +130,7 @@ class _RematchReviewSheetState extends State<RematchReviewSheet> {
           child: Row(
             children: [
               Expanded(
-                child: Text(l10n.rematchReviewTitle, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+                child: Text(l10n.rematchReviewTitle, style: TextStyle(color: AppColors.onSurface, fontSize: 17, fontWeight: FontWeight.w700)),
               ),
               TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.commonCancel)),
             ],
@@ -139,7 +140,7 @@ class _RematchReviewSheetState extends State<RematchReviewSheet> {
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: _entries.length,
-            separatorBuilder: (_, __) => Divider(color: Colors.white.withValues(alpha: 0.08), height: 16),
+            separatorBuilder: (_, __) => Divider(color: AppColors.ink(0.08), height: 16),
             itemBuilder: (_, i) => _RematchRow(
               key: Key('rematch_row_$i'),
               entry: _entries[i],
@@ -175,9 +176,9 @@ class _RematchRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final song = entry.result.song;
     final chosen = entry.chosen;
-    final dim = TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12);
+    final dim = TextStyle(color: AppColors.ink(0.5), fontSize: 12);
     final doubtful = chosen != null && chosen.level != MatchLevel.acceptable;
-    final color = doubtful ? Colors.orangeAccent : Colors.greenAccent;
+    final color = doubtful ? AppColors.warning : AppColors.success;
     final hasOptions = entry.options.isNotEmpty;
 
     return Row(
@@ -195,7 +196,7 @@ class _RematchRow extends StatelessWidget {
                 l10n.rematchCurrentLabel('${song.artist} - ${song.title} · ${_mmss(song.durationSeconds)}'),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                style: TextStyle(color: AppColors.onSurface, fontSize: 13, fontWeight: FontWeight.w600),
               ),
               if (chosen != null)
                 Text(
@@ -209,7 +210,7 @@ class _RematchRow extends StatelessWidget {
                 Text(entry.result.failed ? l10n.rematchFailedRow : l10n.rematchNoChange, style: dim),
               Text(l10n.rematchSearchedWith(entry.result.searchedTitle), maxLines: 1, overflow: TextOverflow.ellipsis, style: dim),
               if (entry.result.needsManualReview)
-                Text(l10n.rematchManualReview, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+                Text(l10n.rematchManualReview, style: TextStyle(color: AppColors.warning, fontSize: 12)),
             ],
           ),
         ),
@@ -247,8 +248,8 @@ class RematchSelectionList extends StatelessWidget {
           value: selected.contains(song.id),
           onChanged: (_) => onToggle(song.id),
           controlAffinity: ListTileControlAffinity.leading,
-          title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white)),
-          subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: 0.55))),
+          title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.onSurface)),
+          subtitle: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.ink(0.55))),
         );
       },
     );

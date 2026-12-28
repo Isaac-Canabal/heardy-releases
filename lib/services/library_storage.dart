@@ -97,6 +97,21 @@ abstract class LibraryStorage {
     String fileName,
     String mime,
   );
+
+  /// Mueve el archivo [uri] (llamado [name], dentro de [parentUri]) a la
+  /// carpeta [destDirUri] y devuelve su uri y nombre nuevos. Una colisión de
+  /// nombre en el destino se resuelve renombrando, nunca pisando.
+  ///
+  /// **Garantía**: el origen sólo desaparece cuando el destino existe con el
+  /// mismo tamaño. Si algo falla, lanza y el origen sigue donde estaba, sin
+  /// dejar una segunda copia a medias en el destino. Mover a la carpeta donde
+  /// ya está no hace nada.
+  Future<NewLibraryFile> moveFile({
+    required String uri,
+    required String name,
+    required String parentUri,
+    required String destDirUri,
+  });
 }
 
 /// Sólo para tests. `flutter test` corre siempre como proceso nativo del

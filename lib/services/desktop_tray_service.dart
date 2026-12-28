@@ -3,6 +3,7 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../l10n/app_localizations.dart';
+import 'desktop_close_action.dart';
 import 'desktop_mini_mode_service.dart';
 
 /// Clave de navegador raíz, para poder mostrar el diálogo de "¿minimizar o
@@ -29,6 +30,12 @@ class DesktopTrayService with TrayListener, WindowListener {
 
   final ValueNotifier<bool> isVisible = ValueNotifier<bool>(true);
 
+  /// Si la puerta de actualización obligatoria está activa. Se lee del
+  /// `UpdateGateProvider` por el contexto del `Navigator` raíz (los providers
+  /// envuelven a `MaterialApp`).
+  bool Function() isUpdateGateBlocked =
+      () => isUpdateGateBlockedIn(desktopRootNavigatorKey.currentContext);
+
   Future<void> init({
     required String showLabel,
     required String quitLabel,
@@ -52,7 +59,6 @@ class DesktopTrayService with TrayListener, WindowListener {
   void dispose() {
     windowManager.removeListener(this);
     trayManager.removeListener(this);
-    isVisible.dispose();
   }
 
   @override
@@ -63,6 +69,11 @@ class DesktopTrayService with TrayListener, WindowListener {
     // de tocar el botón de la barra de título, para cubrir todos los
     // caminos de cierre de una sola vez.
     if (!await windowManager.isPreventClose()) return;
+
+    if (closeActionFor(gateBlocked: isUpdateGateBlocked()) == CloseAction.quitNow) {
+      await _quit();
+      return;
+    }
 
     final context = desktopRootNavigatorKey.currentContext;
     if (context == null) {

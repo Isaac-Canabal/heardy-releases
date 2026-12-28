@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import 'app_colors.dart';
+
 /// Zonas de la interfaz con color propio opcional. Se guardan por nombre, nunca
 /// por índice: sumar una zona no necesita migración.
 enum ColorArea { lyrics, nowPlayingTitle, playbackControls, navigation, miniPlayer }
@@ -98,12 +100,12 @@ class LyricsColors {
 }
 
 LyricsColors resolveLyricsColors(Color? override) {
-  final base = override ?? Colors.white;
+  final base = override ?? AppColors.onSurface;
   return LyricsColors(
     active: base,
-    inactive: override?.withValues(alpha: 0.38) ?? Colors.white38,
-    plain: override?.withValues(alpha: 0.7) ?? Colors.white70,
-    translation: base.withValues(alpha: 0.4),
+    inactive: override?.withValues(alpha: 0.38) ?? AppColors.ink38,
+    plain: override?.withValues(alpha: 0.7) ?? AppColors.ink70,
+    translation: override?.withValues(alpha: 0.4) ?? AppColors.ink(0.4),
   );
 }
 
@@ -130,11 +132,12 @@ PlaybackControlColors resolvePlaybackControlColors(
   required Color accent,
 }) {
   if (override == null) {
+    final skin = AppColors.skin;
     return PlaybackControlColors(
-      icon: Colors.white,
-      secondaryIcon: Colors.white70,
-      playButton: Colors.white,
-      playIcon: Colors.black,
+      icon: AppColors.onSurface,
+      secondaryIcon: AppColors.ink70,
+      playButton: skin?.primary ?? Colors.white,
+      playIcon: skin?.onPrimary ?? Colors.black,
       accent: accent,
     );
   }
@@ -168,7 +171,7 @@ MiniPlayerColors resolveMiniPlayerColors(
     MiniPlayerColors(
       progress: override ?? progress,
       playButton: override,
-      playIcon: override == null ? Colors.white : readableOn(override),
+      playIcon: override == null ? AppColors.onPrimary : readableOn(override),
     );
 
 /// La barra inferior toma el color del elemento seleccionado de su tema, no de

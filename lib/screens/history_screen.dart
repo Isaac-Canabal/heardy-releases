@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../widgets/desktop_shell_scope.dart';
 import '../widgets/max_width_center.dart';
 import '../widgets/remote_track_actions_mixin.dart';
+import '../theme/app_colors.dart';
 
 /// Marca de "historial borrado": lo anterior no se muestra. `play_history`
 /// alimenta estadísticas y sincronización, así que nunca se borra desde aquí.
@@ -76,8 +77,8 @@ class _HistoryScreenState extends State<HistoryScreen> with RemoteTrackActionsMi
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(l10n.historyClearTitle, style: const TextStyle(color: Colors.white)),
-        content: Text(l10n.historyClearBody, style: const TextStyle(color: Colors.white70)),
+        title: Text(l10n.historyClearTitle, style: TextStyle(color: AppColors.onSurface)),
+        content: Text(l10n.historyClearBody, style: TextStyle(color: AppColors.ink70)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.commonCancel)),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.historyClearConfirm)),
@@ -182,19 +183,19 @@ class _HistoryScreenState extends State<HistoryScreen> with RemoteTrackActionsMi
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.history_rounded, size: 72, color: Colors.white.withValues(alpha: 0.15)),
+            Icon(Icons.history_rounded, size: 72, color: AppColors.ink(0.15)),
             const SizedBox(height: 16),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+              style: TextStyle(color: AppColors.onSurface, fontSize: 20, fontWeight: FontWeight.bold),
             ),
             if (body != null) ...[
               const SizedBox(height: 8),
               Text(
                 body,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 14),
+                style: TextStyle(color: AppColors.ink(0.45), fontSize: 14),
               ),
             ],
           ],
@@ -277,14 +278,14 @@ class _HistoryTile extends StatelessWidget {
                         entry.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15),
+                        style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w600, fontSize: 15),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         entry.artist.isEmpty ? l10n.commonUnknownArtist : entry.artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 13),
+                        style: TextStyle(color: AppColors.ink(0.55), fontSize: 13),
                       ),
                     ],
                   ),
@@ -297,11 +298,11 @@ class _HistoryTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(age, style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 12)),
+                      Text(age, style: TextStyle(color: AppColors.ink(0.45), fontSize: 12)),
                       if (entry.isStream)
                         Tooltip(
                           message: streamLabel,
-                          child: Icon(Icons.stream_rounded, size: 16, color: Colors.white.withValues(alpha: 0.45)),
+                          child: Icon(Icons.stream_rounded, size: 16, color: AppColors.ink(0.45)),
                         ),
                     ],
                   ),

@@ -6,6 +6,7 @@ import '../providers/settings_provider.dart';
 import '../services/explore_logic.dart';
 import '../theme/app_theme.dart';
 import 'reorder_sheet.dart';
+import '../theme/app_colors.dart';
 
 String exploreShelfLabel(AppLocalizations l10n, ExploreShelfId id) => switch (id) {
       ExploreShelfId.recent => l10n.exploreRecentTitle,
@@ -92,7 +93,7 @@ class ExploreCustomizeSheet extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
           child: Text(
             l10n.exploreCustomizeTitle,
-            style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+            style: TextStyle(color: AppColors.onSurface, fontSize: 20, fontWeight: FontWeight.w800),
           ),
         ),
         _label(l10n.exploreCustomizeSections),
@@ -129,7 +130,7 @@ class ExploreCustomizeSheet extends StatelessWidget {
 
   Widget _label(String text) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-        child: Text(text, style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 13)),
+        child: Text(text, style: TextStyle(color: AppColors.ink(0.5), fontSize: 13)),
       );
 }
 
@@ -193,7 +194,7 @@ class _ExploreCountryPickerState extends State<_ExploreCountryPicker> {
                       padding: const EdgeInsets.all(24),
                       child: Text(
                         l10n.exploreCountryNoResults,
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                        style: TextStyle(color: AppColors.ink(0.5)),
                       ),
                     ),
                 ],

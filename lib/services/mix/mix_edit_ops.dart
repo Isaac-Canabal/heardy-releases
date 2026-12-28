@@ -34,34 +34,88 @@ MixEditPlan _replace(MixEditPlan p, int i, MixEditSegment s) {
   return p.copyWith(segments: segs);
 }
 
-/// Índice del último tramo (con duración) que cubre el compás [bar] de salida, o -1.
+/// Índice del último tramo (con duración) que cubre el compás [bar] de salida
+/// (su celda entera, por su punto medio: con tramos corridos en segundos basta
+/// con que cubran la mitad del compás), o -1.
 int segmentAtBar(MixEditPlan p, int bar) {
+  final barSec = mixBarSeconds(p.tempoBpm), mid = bar + 0.5;
   for (var i = p.segments.length - 1; i >= 0; i--) {
     final s = p.segments[i];
-    if (s.bars > 0 && bar >= s.outBar && bar < s.endBar) return i;
+    if (s.bars > 0 && mid >= s.startBars(barSec) && mid < s.endBars(barSec)) return i;
   }
   return -1;
 }
 
-/// Mueve el tramo [i] [deltaBars] compases en la salida, sin salirse de la línea de tiempo.
+/// Compás de inicio y desplazamiento de un tramo que debe empezar en [outBar] + [offsetSec],
+/// acotados para que quepa en la línea de tiempo; en los bordes el desplazamiento se anula.
+(int, double) _fit(int outBar, double offsetSec, int bars, int timelineBars) {
+  final last = math.max(0, timelineBars - bars);
+  if (outBar < 0) return (0, 0);
+  if (outBar >= last) return (last, 0);
+  return (outBar, offsetSec);
+}
+
+/// El tramo [s] colocado en [out] + [off]: un tramo "hasta el final" que ya no
+/// termina donde la línea de tiempo pierde `toEnd` y acaba con su fundido normal
+/// en vez de sonar hasta el final de la canción.
+MixEditSegment _placed(MixEditSegment s, MixEditPlan p, int out, double off, MixEditBounds b) {
+  final barSec = mixBarSeconds(p.tempoBpm);
+  final end = out + (barSec > 0 ? off / barSec : 0) + s.bars;
+  return s.copyWith(outBar: out, outOffsetSec: off, toEnd: s.toEnd && end >= b.timelineBars - kMixBarEpsilon);
+}
+
+/// Mueve el tramo [i] [deltaBars] compases en la salida, sin salirse de la
+/// línea de tiempo. Conserva el desplazamiento en segundos salvo que choque con un borde.
 MixEditPlan moveSegment(MixEditPlan p, int i, int deltaBars, MixEditBounds b) {
   if (!_valid(p, i)) return p;
   final s = p.segments[i];
-  final out = _clampInt(s.outBar + deltaBars, 0, math.max(0, b.timelineBars - s.bars));
-  return out == s.outBar ? p : _replace(p, i, s.copyWith(outBar: out));
+  final (out, off) = _fit(s.outBar + deltaBars, s.outOffsetSec, s.bars, b.timelineBars);
+  return out == s.outBar && off == s.outOffsetSec ? p : _replace(p, i, _placed(s, p, out, off, b));
+}
+
+/// Mueve el tramo [i] [deltaSeconds] segundos (admite fracciones y negativos) en
+/// la salida, sin salirse de la línea de tiempo. El origen no cambia: el tramo
+/// queda entre dos compases ([MixEditSegment.outOffsetSec]) y la suma vuelve a
+/// caer exacta en un compás tras recorrer un compás entero.
+MixEditPlan moveSegmentBySeconds(MixEditPlan p, int i, double deltaSeconds, MixEditBounds b) {
+  final barSec = mixBarSeconds(p.tempoBpm);
+  if (!_valid(p, i) || barSec <= 0 || !deltaSeconds.isFinite || deltaSeconds == 0) return p;
+  final s = p.segments[i];
+  final maxStart = math.max(0, b.timelineBars - s.bars) * barSec;
+  final total = (s.outBar * barSec + s.outOffsetSec + deltaSeconds).clamp(0.0, maxStart).toDouble();
+  var out = (total / barSec).floor();
+  // La resta deja ruido de ~1e-15 s: se redondea al microsegundo y se acarrea al compás siguiente.
+  var off = ((total - out * barSec) * 1e6).round() / 1e6;
+  if (barSec - off < 1e-6) {
+    out++;
+    off = 0;
+  }
+  final (fitOut, fitOff) = _fit(out, off, s.bars, b.timelineBars);
+  return fitOut == s.outBar && fitOff == s.outOffsetSec ? p : _replace(p, i, _placed(s, p, fitOut, fitOff, b));
 }
 
 /// Coloca el tramo [i] en el compás de salida [outBar] (arrastre), sin salirse de la línea de tiempo.
 MixEditPlan moveSegmentTo(MixEditPlan p, int i, int outBar, MixEditBounds b) =>
     _valid(p, i) ? moveSegment(p, i, outBar - p.segments[i].outBar, b) : p;
 
+/// Coloca el tramo [i] para que empiece en el segundo [startSec] de la salida
+/// (arrastre al segundo), sin salirse de la línea de tiempo.
+MixEditPlan moveSegmentToSeconds(MixEditPlan p, int i, double startSec, MixEditBounds b) {
+  if (!_valid(p, i) || !startSec.isFinite) return p;
+  final s = p.segments[i];
+  final now = s.outBar * mixBarSeconds(p.tempoBpm) + s.outOffsetSec;
+  return moveSegmentBySeconds(p, i, startSec - now, b);
+}
+
 /// Arrastre del borde derecho: el tramo [i] termina en [endBar]. Dura al menos
-/// un compás y no pasa del final de su canción ni de la línea de tiempo.
+/// un compás y no pasa del final de su canción ni de la línea de tiempo. Con un
+/// desplazamiento en segundos el final queda en el compás entero más cercano a [endBar].
 MixEditPlan resizeSegmentEnd(MixEditPlan p, int i, int endBar, MixEditBounds b) {
   if (!_valid(p, i)) return p;
   final s = p.segments[i];
-  final room = math.min(b.songBars(s.song) - s.sourceBar, b.timelineBars - s.outBar);
-  final bars = _clampInt(endBar - s.outBar, 1, math.max(1, room));
+  final start = s.startBars(mixBarSeconds(p.tempoBpm));
+  final room = math.min(b.songBars(s.song) - s.sourceBar, (b.timelineBars - start + kMixBarEpsilon).floor());
+  final bars = _clampInt((endBar - start).round(), 1, math.max(1, room));
   return bars == s.bars ? p : _replace(p, i, s.copyWith(bars: bars, toEnd: false));
 }
 
@@ -94,9 +148,14 @@ MixEditPlan splitSegment(MixEditPlan p, int i, int atBar) {
 int mergeCandidate(MixEditPlan p, int i) {
   if (!_valid(p, i)) return -1;
   final s = p.segments[i];
+  final barSec = mixBarSeconds(p.tempoBpm);
   for (var j = 0; j < p.segments.length; j++) {
     final n = p.segments[j];
-    if (j != i && n.song == s.song && n.layer == s.layer && n.outBar == s.endBar && n.sourceBar == s.sourceBar + s.bars) {
+    if (j != i &&
+        n.song == s.song &&
+        n.layer == s.layer &&
+        n.sourceBar == s.sourceBar + s.bars &&
+        (n.startBars(barSec) - s.endBars(barSec)).abs() < kMixBarEpsilon) {
       return j;
     }
   }
@@ -124,8 +183,8 @@ MixEditPlan deleteSegment(MixEditPlan p, int i) {
 MixEditPlan duplicateSegment(MixEditPlan p, int i, MixEditBounds b) {
   if (!_valid(p, i)) return p;
   final s = p.segments[i];
-  final out = _clampInt(s.endBar, 0, math.max(0, b.timelineBars - s.bars));
-  final copy = s.copyWith(outBar: out, leadInBars: 0);
+  final (out, off) = _fit(s.endBar, s.outOffsetSec, s.bars, b.timelineBars);
+  final copy = s.copyWith(outBar: out, outOffsetSec: off, leadInBars: 0);
   return p.copyWith(segments: [...p.segments]..insert(i + 1, copy));
 }
 

@@ -16,6 +16,13 @@ const kMixMaxSemitones = 12;
 
 const _kMaxGainDb = 24.0, _kMinGainDb = -60.0, _kMaxLeadInBars = 8.0;
 
+/// Segundos que dura un compás (4 tiempos) a [tempoBpm]; 0 si el tempo no es válido.
+double mixBarSeconds(double tempoBpm) => tempoBpm.isFinite && tempoBpm > 0 ? 240 / tempoBpm : 0;
+
+/// Holgura (en compases) al comparar posiciones que pueden llevar un
+/// desplazamiento en segundos: cubre el ruido de la coma flotante, no un paso del editor.
+const kMixBarEpsilon = 1e-4;
+
 /// Un tramo del plan, ya colocado en la salida. Mismo significado que
 /// [MixSeg] y [MixSection], sin referencia a la canción.
 class MixEditSegment {
@@ -28,6 +35,7 @@ class MixEditSegment {
     this.gainDb = 0,
     this.leadInBars = 0,
     this.toEnd = false,
+    this.outOffsetSec = 0,
   });
 
   factory MixEditSegment.fromSeg(MixSeg s) => MixEditSegment(
@@ -39,6 +47,7 @@ class MixEditSegment {
         gainDb: s.db,
         leadInBars: s.leadIn,
         toEnd: s.toEnd,
+        outOffsetSec: s.outOffsetSec,
       );
 
   factory MixEditSegment.fromJson(Map<String, dynamic> j) {
@@ -56,6 +65,8 @@ class MixEditSegment {
       gainDb: _num(j, 'gainDb'),
       leadInBars: _num(j, 'leadInBars'),
       toEnd: _bool(j, 'toEnd'),
+      // Opcional y tolerante: los planes guardados antes de poder mover por segundos no lo traen.
+      outOffsetSec: _optNum(j, 'outOffsetSec'),
     );
   }
 
@@ -69,7 +80,19 @@ class MixEditSegment {
   final double leadInBars;
   final bool toEnd;
 
+  /// Segundos que el tramo se corre hacia delante desde el inicio del compás
+  /// [outBar] (0 <= valor < duración de un compás). Permite colocar un tramo
+  /// entre dos compases sin cambiar el origen ni el largo.
+  final double outOffsetSec;
+
   int get endBar => outBar + bars;
+
+  /// Compás (con fracción) donde empieza el tramo, con [barSec] segundos por
+  /// compás; sin compás válido se ignora el desplazamiento.
+  double startBars(double barSec) => barSec > 0 ? outBar + outOffsetSec / barSec : outBar.toDouble();
+
+  /// Compás (con fracción) donde termina el tramo.
+  double endBars(double barSec) => startBars(barSec) + bars;
 
   MixEditSegment copyWith({
     String? song,
@@ -80,6 +103,7 @@ class MixEditSegment {
     double? gainDb,
     double? leadInBars,
     bool? toEnd,
+    double? outOffsetSec,
   }) =>
       MixEditSegment(
         song: song ?? this.song,
@@ -90,6 +114,7 @@ class MixEditSegment {
         gainDb: gainDb ?? this.gainDb,
         leadInBars: leadInBars ?? this.leadInBars,
         toEnd: toEnd ?? this.toEnd,
+        outOffsetSec: outOffsetSec ?? this.outOffsetSec,
       );
 
   Map<String, dynamic> toJson() => {
@@ -101,10 +126,29 @@ class MixEditSegment {
         'gainDb': gainDb,
         'leadInBars': leadInBars,
         'toEnd': toEnd,
+        // Solo si existe, para que los planes sin desplazar sigan siendo idénticos a los de antes.
+        if (outOffsetSec != 0) 'outOffsetSec': outOffsetSec,
       };
 
   @override
+  bool operator ==(Object other) =>
+      other is MixEditSegment &&
+      other.song == song &&
+      other.layer == layer &&
+      other.sourceBar == sourceBar &&
+      other.outBar == outBar &&
+      other.bars == bars &&
+      other.gainDb == gainDb &&
+      other.leadInBars == leadInBars &&
+      other.toEnd == toEnd &&
+      other.outOffsetSec == outOffsetSec;
+
+  @override
+  int get hashCode => Object.hash(song, layer, sourceBar, outBar, bars, gainDb, leadInBars, toEnd, outOffsetSec);
+
+  @override
   String toString() => 'MixEditSegment($song.${layer.name}[$sourceBar+$bars]@$outBar'
+      '${outOffsetSec != 0 ? '+${outOffsetSec}s' : ''}'
       '${gainDb != 0 ? ' ${gainDb.toStringAsFixed(1)}dB' : ''}${toEnd ? ' toEnd' : ''})';
 }
 
@@ -330,12 +374,13 @@ List<MixSeg> editSegmentsToSegs(List<MixEditSegment> segs, {required MixSong a, 
     }
     if (s.bars < 0 || s.sourceBar < 0 || s.sourceBar >= song.bars) continue;
     if (s.outBar < 0 || s.outBar >= timelineBars) continue;
-    if (!s.gainDb.isFinite || !s.leadInBars.isFinite) continue;
+    if (!s.gainDb.isFinite || !s.leadInBars.isFinite || !s.outOffsetSec.isFinite) continue;
     if (song.barSample(s.sourceBar) >= song.stem(s.layer).length) continue;
     out.add(MixSeg(song, s.layer, s.sourceBar, s.outBar, math.min(s.bars, timelineBars),
         db: s.gainDb.clamp(_kMinGainDb, _kMaxGainDb).toDouble(),
         leadIn: s.leadInBars.clamp(0.0, _kMaxLeadInBars).toDouble(),
-        toEnd: s.toEnd));
+        toEnd: s.toEnd,
+        outOffsetSec: math.max(0.0, s.outOffsetSec)));
   }
   return out;
 }
@@ -412,6 +457,7 @@ List<MixPlanProblem> validateEditPlan(MixEditPlan plan, {required MixEditSongInf
   }
   if (plan.segments.isEmpty) out.add(const MixPlanProblem(MixPlanProblemKind.emptyPlan));
   final timeline = plan.baseSong == 'b' ? b.bars : a.bars;
+  final barSec = mixBarSeconds(plan.tempoBpm);
   final segs = plan.segments;
   for (var i = 0; i < segs.length; i++) {
     final s = segs[i];
@@ -422,17 +468,19 @@ List<MixPlanProblem> validateEditPlan(MixEditPlan plan, {required MixEditSongInf
     final songBars = (s.song == 'a' ? a : b).bars;
     if (s.bars < 0) out.add(MixPlanProblem(MixPlanProblemKind.invalidBars, segmentIndex: i, song: s.song));
     if (s.bars == 0) out.add(MixPlanProblem(MixPlanProblemKind.emptySegment, segmentIndex: i, song: s.song));
-    if (!s.gainDb.isFinite || !s.leadInBars.isFinite || s.leadInBars < 0) {
+    if (!s.gainDb.isFinite || !s.leadInBars.isFinite || s.leadInBars < 0 || !s.outOffsetSec.isFinite || s.outOffsetSec < 0) {
       out.add(MixPlanProblem(MixPlanProblemKind.invalidValue, segmentIndex: i, song: s.song));
     }
     if (s.sourceBar < 0 || s.sourceBar >= songBars || (!s.toEnd && s.sourceBar + s.bars > songBars)) {
       out.add(MixPlanProblem(MixPlanProblemKind.segmentOutsideSource, segmentIndex: i, song: s.song));
     }
-    if (s.outBar < 0 || s.outBar >= timeline || s.outBar + s.bars > timeline) {
+    if (s.outBar < 0 || s.outBar >= timeline || s.endBars(barSec) > timeline + kMixBarEpsilon) {
       out.add(MixPlanProblem(MixPlanProblemKind.segmentOutsideTimeline, segmentIndex: i, song: s.song));
     }
   }
-  bool overlap(MixEditSegment x, MixEditSegment y) => x.outBar < y.endBar && y.outBar < x.endBar;
+  // Las posiciones llevan el desplazamiento en segundos: se comparan en compases con fracción.
+  bool overlap(MixEditSegment x, MixEditSegment y) =>
+      x.startBars(barSec) < y.endBars(barSec) - kMixBarEpsilon && y.startBars(barSec) < x.endBars(barSec) - kMixBarEpsilon;
   for (var j = 0; j < segs.length; j++) {
     final y = segs[j];
     if (y.bars <= 0) continue;
@@ -447,11 +495,22 @@ List<MixPlanProblem> validateEditPlan(MixEditPlan plan, {required MixEditSongInf
       }
     }
     if (y.layer == MixLayer.vocals) {
-      // Cada compás de la voz necesita un instrumental debajo.
-      final lo = math.max(0, y.outBar), hi = math.min(y.endBar, math.max(0, timeline));
-      var bare = y.endBar > timeline || y.outBar < 0;
-      for (var k = lo; k < hi && !bare; k++) {
-        bare = !segs.any((x) => x.layer == MixLayer.instrumental && x.bars > 0 && k >= x.outBar && k < x.endBar);
+      // Todo el tramo de la voz necesita un instrumental debajo: se recorre con
+      // los instrumentales por orden de inicio y no puede quedar ningún hueco.
+      final ys = y.startBars(barSec), ye = y.endBars(barSec);
+      var bare = ye > timeline + kMixBarEpsilon || y.outBar < 0;
+      if (!bare) {
+        final under = [
+          for (final x in segs)
+            if (x.layer == MixLayer.instrumental && x.bars > 0) x
+        ]..sort((p, q) => p.startBars(barSec).compareTo(q.startBars(barSec)));
+        var covered = ys;
+        for (final x in under) {
+          if (covered >= ye - kMixBarEpsilon) break;
+          if (x.startBars(barSec) > covered + kMixBarEpsilon) break;
+          covered = math.max(covered, x.endBars(barSec));
+        }
+        bare = covered < ye - kMixBarEpsilon;
       }
       if (bare) out.add(MixPlanProblem(MixPlanProblemKind.vocalWithoutInstrumental, segmentIndex: j, song: y.song));
     }
@@ -616,6 +675,12 @@ double _num(Map<String, dynamic> j, String k) {
   final v = j[k];
   if (v is! num) throw FormatException('falta "$k" o no es número');
   return v.toDouble();
+}
+
+/// Número opcional: ausente, no numérico, no finito o negativo se lee como 0.
+double _optNum(Map<String, dynamic> j, String k) {
+  final v = j[k];
+  return v is num && v.isFinite && v > 0 ? v.toDouble() : 0;
 }
 
 bool _bool(Map<String, dynamic> j, String k) {

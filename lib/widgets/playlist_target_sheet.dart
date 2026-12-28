@@ -10,6 +10,7 @@ import '../services/stream_resolver.dart';
 import 'playlist_kind_picker.dart';
 import '../theme/app_theme.dart';
 import '../l10n/app_localizations.dart';
+import '../theme/app_colors.dart';
 
 /// Resultado del selector: o una playlist existente, o el nombre de una que
 /// hay que crear. Compartido entre ImportScreen y SearchScreen — cualquier
@@ -206,10 +207,10 @@ class _PlaylistTargetSheetState extends State<PlaylistTargetSheet> {
                 selected: _filter == entry.key,
                 showCheckmark: false,
                 selectedColor: AppTheme.primary,
-                backgroundColor: Colors.white.withValues(alpha: 0.06),
+                backgroundColor: AppColors.ink(0.06),
                 side: BorderSide.none,
                 labelStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: _filter == entry.key ? 1 : 0.7),
+                  color: _filter == entry.key ? AppColors.onPrimary : AppColors.ink(0.7),
                   fontWeight: FontWeight.w600,
                   fontSize: 13,
                 ),
@@ -256,8 +257,8 @@ class _PlaylistTargetSheetState extends State<PlaylistTargetSheet> {
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
                 child: Text(
                   l10n.playlistTargetSheetTitle,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: AppColors.onPrimary,
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                   ),
@@ -280,7 +281,7 @@ class _PlaylistTargetSheetState extends State<PlaylistTargetSheet> {
                         activeColor: AppTheme.primary,
                         title: Text(
                           playlist.name,
-                          style: const TextStyle(color: Colors.white),
+                          style: TextStyle(color: AppColors.onSurface),
                         ),
                       );
                     }).toList(),
@@ -295,7 +296,7 @@ class _PlaylistTargetSheetState extends State<PlaylistTargetSheet> {
                     if (_newNameController.text.trim().isNotEmpty)
                       _selectedId = null;
                   }),
-                  style: const TextStyle(color: Colors.white),
+                  style: TextStyle(color: AppColors.onPrimary),
                   decoration: InputDecoration(
                     hintText: l10n.commonCreateNewPlaylistHint,
                     prefixIcon: const Icon(Icons.add_rounded),
@@ -319,7 +320,7 @@ class _PlaylistTargetSheetState extends State<PlaylistTargetSheet> {
                     key: const Key('confirm_playlist_choice'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.primary,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppColors.onPrimary,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),

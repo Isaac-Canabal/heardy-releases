@@ -8,14 +8,29 @@ import 'mix_song.dart';
 import 'mix_templates.dart';
 import 'mix_types.dart';
 
+/// Desplazamiento (s) por debajo del cual un tramo de salida 0 sigue contando como el primero.
+const kMixStartEpsilonSec = 1e-3;
+
 /// Un tramo de la línea de tiempo: [bars] compases de [song]/[kind] desde
 /// [src], colocados en [out]. [db] es la ganancia relativa a la de la canción.
 class MixSeg {
-  MixSeg(this.song, this.kind, this.src, this.out, this.bars, {this.db = 0, this.leadIn = 0, this.toEnd = false});
+  MixSeg(this.song, this.kind, this.src, this.out, this.bars,
+      {this.db = 0, this.leadIn = 0, this.toEnd = false, this.outOffsetSec = 0});
   final MixSong song;
   final MixLayer kind;
   final int src, out, bars;
   final double db;
+
+  /// Segundos que el tramo se corre desde el inicio del compás [out]; solo lo
+  /// pone el editor (los planes automáticos caen siempre en un compás).
+  final double outOffsetSec;
+
+  /// Dónde empieza el tramo en la salida, en segundos, con compases de [barSec] segundos.
+  double startSeconds(double barSec) => out * barSec + outOffsetSec;
+
+  /// El tramo empieza al principio de la línea de tiempo (un desplazamiento de
+  /// menos de [kMixStartEpsilonSec] cuenta como cero).
+  bool get startsAtZero => out == 0 && outOffsetSec < kMixStartEpsilonSec;
 
   /// Compases que la voz se adelanta (con rampa desde -12 dB).
   final double leadIn;

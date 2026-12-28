@@ -39,6 +39,11 @@ class MixRecord {
   /// Cómo se llegó al estilo: [kStyleAutomatic], [kStyleChosen] o [kStyleEdited].
   final String? styleOrigin;
 
+  /// `MixEditPlan.toJson` en texto, sólo si el mix salió del editor avanzado:
+  /// con él se reabre para retocarlo. `null` en un mix de una pasada o anterior
+  /// a la v23. Sólo local: no entra en ningún índice de sincronización.
+  final String? planJson;
+
   static const kStyleAutomatic = 'automatic';
   static const kStyleChosen = 'chosen';
   static const kStyleEdited = 'edited';
@@ -63,6 +68,7 @@ class MixRecord {
     this.savedSongId,
     this.styleId,
     this.styleOrigin,
+    this.planJson,
   });
 
   Map<String, dynamic> toMap() => {
@@ -85,6 +91,7 @@ class MixRecord {
         'savedSongId': savedSongId,
         'styleId': styleId,
         'styleOrigin': styleOrigin,
+        if (planJson != null) 'planJson': planJson,
       };
 
   factory MixRecord.fromMap(Map<String, dynamic> m) => MixRecord(
@@ -107,6 +114,7 @@ class MixRecord {
         savedSongId: m['savedSongId'] as String?,
         styleId: m['styleId'] as String?,
         styleOrigin: m['styleOrigin'] as String?,
+        planJson: m['planJson'] as String?,
       );
 
   Map<String, dynamic> toJson() => toMap();
@@ -133,5 +141,6 @@ class MixRecord {
         savedSongId: savedSongId ?? this.savedSongId,
         styleId: styleId,
         styleOrigin: styleOrigin,
+        planJson: planJson,
       );
 }

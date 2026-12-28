@@ -1,16 +1,34 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:audio_service/audio_service.dart';
 
 /// Servicio para persistir y restaurar el estado de reproducción
 /// Soluciona el problema de pérdida de estado al cerrar completamente la app
 class PlaybackStateService {
+  /// Todo el estado en una sola clave: en Android cada `set*` reescribe el
+  /// archivo de preferencias entero, y esto se guarda mientras suena la música.
+  static const _stateKey = 'playback_state';
+
+  // Formato de la 1.2.8 y anteriores: se lee si no hay estado nuevo.
   static const _playingStateKey = 'playing_state';
   static const _currentMediaIdKey = 'current_media_id';
   static const _currentPositionKey = 'current_position';
   static const _queueDataKey = 'queue_data';
+  static const _queueOriginalKey = 'queue_original_ids';
   static const _shuffleModeKey = 'shuffle_mode';
   static const _speedKey = 'playback_speed';
   static const _playlistIdKey = 'playlist_id';
+  static const _legacyKeys = [
+    _playingStateKey,
+    _currentMediaIdKey,
+    _currentPositionKey,
+    _queueDataKey,
+    _queueOriginalKey,
+    _shuffleModeKey,
+    _speedKey,
+    _playlistIdKey,
+  ];
   static const _volumeKey = 'player_volume';
 
   static final PlaybackStateService _instance = PlaybackStateService._internal();
@@ -26,40 +44,64 @@ class PlaybackStateService {
     required AudioServiceShuffleMode shuffleMode,
     required double speed,
     String? playlistId,
+    List<String>? originalQueueIds,
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      
-      await prefs.setBool(_playingStateKey, isPlaying);
-      await prefs.setString(_currentMediaIdKey, currentMediaId ?? '');
-      await prefs.setInt(_currentPositionKey, position.inMilliseconds);
-      
-      // Guardar datos básicos de la queue
-      final queueIds = queue.map((item) => item.id).toList();
-      await prefs.setStringList(_queueDataKey, queueIds);
-      await prefs.setString(_shuffleModeKey, shuffleMode.name);
-      await prefs.setDouble(_speedKey, speed);
-      await prefs.setString(_playlistIdKey, playlistId ?? '');
-      
-      print('Estado de reproducción guardado: ${isPlaying ? "PLAYING" : "PAUSED"}, position: ${position.inSeconds}s');
+      await prefs.setString(
+        _stateKey,
+        jsonEncode({
+          'isPlaying': isPlaying,
+          'mediaId': currentMediaId ?? '',
+          'positionMs': position.inMilliseconds,
+          'queue': [for (final item in queue) item.id],
+          // Orden de antes de barajar: sin él, apagar el aleatorio tras
+          // reiniciar no podría devolver la cola a su orden real.
+          if (originalQueueIds != null) 'originalQueue': originalQueueIds,
+          'shuffle': shuffleMode.name,
+          'speed': speed,
+          'playlistId': playlistId ?? '',
+        }),
+      );
+      await _removeLegacy(prefs);
     } catch (e) {
       print('Error guardando estado de reproducción: $e');
     }
   }
+
+  static Future<void> _removeLegacy(SharedPreferences prefs) async {
+    for (final key in _legacyKeys) {
+      if (prefs.containsKey(key)) await prefs.remove(key);
+    }
+  }
+
+  static Map<String, dynamic> _readLegacy(SharedPreferences prefs) => {
+        'isPlaying': prefs.getBool(_playingStateKey),
+        'mediaId': prefs.getString(_currentMediaIdKey),
+        'positionMs': prefs.getInt(_currentPositionKey),
+        'queue': prefs.getStringList(_queueDataKey),
+        'originalQueue': prefs.getStringList(_queueOriginalKey),
+        'shuffle': prefs.getString(_shuffleModeKey),
+        'speed': prefs.getDouble(_speedKey),
+        'playlistId': prefs.getString(_playlistIdKey),
+      };
 
   /// Restaura el estado de reproducción guardado
   static Future<Map<String, dynamic>?> restoreState() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       
-      final playingState = prefs.getBool(_playingStateKey);
-      final currentMediaId = prefs.getString(_currentMediaIdKey);
-      final positionMs = prefs.getInt(_currentPositionKey);
-      final queueIds = prefs.getStringList(_queueDataKey);
-      final shuffleModeStr = prefs.getString(_shuffleModeKey);
-      final speed = prefs.getDouble(_speedKey);
-      final playlistId = prefs.getString(_playlistIdKey);
-      
+      final raw = prefs.getString(_stateKey);
+      final saved = raw == null ? _readLegacy(prefs) : jsonDecode(raw) as Map<String, dynamic>;
+      final playingState = saved['isPlaying'] as bool?;
+      final currentMediaId = saved['mediaId'] as String?;
+      final positionMs = saved['positionMs'] as int?;
+      final queueIds = (saved['queue'] as List?)?.cast<String>().toList();
+      final originalQueueIds = (saved['originalQueue'] as List?)?.cast<String>().toList();
+      final shuffleModeStr = saved['shuffle'] as String?;
+      final speed = (saved['speed'] as num?)?.toDouble();
+      final playlistId = saved['playlistId'] as String?;
+
       if (playingState == null || currentMediaId == null) {
         print('No hay estado de reproducción guardado');
         return null;
@@ -78,6 +120,7 @@ class PlaybackStateService {
         'currentMediaId': currentMediaId,
         'position': Duration(milliseconds: positionMs ?? 0),
         'queueIds': queueIds,
+        'originalQueueIds': originalQueueIds,
         'shuffleModeStr': shuffleModeStr,
         'speed': speed,
         'playlistId': playlistId,
@@ -114,13 +157,8 @@ class PlaybackStateService {
   static Future<void> clearState() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_playingStateKey);
-      await prefs.remove(_currentMediaIdKey);
-      await prefs.remove(_currentPositionKey);
-      await prefs.remove(_queueDataKey);
-      await prefs.remove(_shuffleModeKey);
-      await prefs.remove(_speedKey);
-      await prefs.remove(_playlistIdKey);
+      await prefs.remove(_stateKey);
+      await _removeLegacy(prefs);
       print('Estado de reproducción limpiado');
     } catch (e) {
       print('Error limpiando estado de reproducción: $e');

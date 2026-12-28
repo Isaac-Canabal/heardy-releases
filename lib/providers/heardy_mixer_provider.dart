@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -52,9 +53,18 @@ abstract class MixRecordStore {
   Future<void> rename(String id, String name);
 }
 
-class DatabaseMixRecordStore implements MixRecordStore {
+/// Los nombres de los mixes guardados, para numerar las versiones de un mix
+/// retocado. Aparte de [MixRecordStore] para que un almacÃ©n que no lo sepa
+/// siga valiendo (entonces el primer retoque se llama "V1").
+abstract class MixNameSource {
+  Future<List<String>> mixNames();
+}
+
+class DatabaseMixRecordStore implements MixRecordStore, MixNameSource {
   DatabaseMixRecordStore([DatabaseHelper? db]) : _db = db ?? DatabaseHelper.instance;
   final DatabaseHelper _db;
+  @override
+  Future<List<String>> mixNames() async => [for (final r in await _db.getMixes()) r.name];
   @override
   Future<void> insert(MixRecord record) => _db.insertMix(record);
   @override
@@ -117,6 +127,10 @@ Future<String> _noCover(MixRecord record, MixerSlot a, MixerSlot b) async => '';
 
 enum MixerPhase { idle, running, succeeded, failed }
 
+/// Resultado de [HeardyMixerProvider.loadFromRecord]: solo `loaded` deja algo
+/// cargado; con cualquier otro el estado anterior queda intacto.
+enum MixLoadResult { loaded, busy, editorUnavailable, songMissing, songUnreachable }
+
 enum MixerModelDownloadState { idle, downloading, failed, cancelled }
 
 /// "Escuchar" en el editor: nada oído aún, preparándose, al día con lo que se
@@ -142,6 +156,7 @@ class HeardyMixerProvider extends ChangeNotifier {
     String Function()? newId,
     MixAnalyzeStarter? analyzeStarter,
     MixEditRenderStarter? editRenderStarter,
+    Future<Song?> Function(String id)? songLookup,
   })  : _servicesLoader = services,
         _source = source,
         _store = store ?? DatabaseMixRecordStore(),
@@ -150,9 +165,11 @@ class HeardyMixerProvider extends ChangeNotifier {
         _clock = clock ?? DateTime.now,
         _newId = newId ?? (() => const Uuid().v4()),
         _analyzeStarter = analyzeStarter,
-        _editRenderStarter = editRenderStarter;
+        _editRenderStarter = editRenderStarter,
+        _songLookup = songLookup ?? DatabaseHelper.instance.getSongById;
 
   final Future<HeardyMixerServices?> Function() _servicesLoader;
+  final Future<Song?> Function(String id) _songLookup;
   final DownloadSource _source;
   final MixRecordStore _store;
   final MixCoverMaker _coverMaker;
@@ -192,6 +209,12 @@ class HeardyMixerProvider extends ChangeNotifier {
   MixJob? _job;
   MixAnalyzeJob? _analyzeJob;
   bool _cancelRequested = false;
+
+  /// El mix guardado que se estÃ¡ retocando (da el nombre de la versiÃ³n nueva).
+  MixRecord? _editingFrom;
+
+  /// Plan guardado de ese mix, que [analyze] pone como plan inicial.
+  MixEditPlan? _restoredPlan;
 
   MixEditAnalysis? _analysis;
   MixEditPlan? _editPlan;
@@ -243,6 +266,7 @@ class HeardyMixerProvider extends ChangeNotifier {
     _slotGen[id] = _slotGen[id]! + 1;
     _resolving.remove(id);
     _slots[id] = MixerSlot.library(song);
+    _editingFrom = null;
     _clearOutcome();
     _notify();
   }
@@ -259,6 +283,7 @@ class HeardyMixerProvider extends ChangeNotifier {
       final resolved = await _source.resolve(url);
       if (_slotGen[id] != gen || _busy) return false;
       _slots[id] = MixerSlot.remote(resolved);
+      _editingFrom = null;
       _clearOutcome();
       return true;
     } catch (e) {
@@ -284,6 +309,7 @@ class HeardyMixerProvider extends ChangeNotifier {
     _slotGen[id] = _slotGen[id]! + 1;
     _resolving.remove(id);
     _slots.remove(id);
+    _editingFrom = null;
     _dropAnalysis();
     _notify();
   }
@@ -512,10 +538,12 @@ class HeardyMixerProvider extends ChangeNotifier {
     required MixQualityMode quality,
     required MixJobResult result,
     required String styleOrigin,
+    MixEditPlan? plan,
+    String? name,
   }) =>
       MixRecord(
       id: id,
-      name: combinedMixName(a.title, b.title),
+      name: name ?? combinedMixName(a.title, b.title),
       songAId: a.song?.id,
       songBId: b.song?.id,
       remoteAId: a.track?.id,
@@ -532,6 +560,7 @@ class HeardyMixerProvider extends ChangeNotifier {
       createdAt: _clock(),
       styleId: result.report.template.name,
       styleOrigin: styleOrigin,
+      planJson: plan == null ? null : jsonEncode(plan.toJson()),
     );
 
   Future<MixRecord> _withCover(MixRecord record, MixerSlot a, MixerSlot b) async {
@@ -552,9 +581,20 @@ class HeardyMixerProvider extends ChangeNotifier {
     required MixQualityMode quality,
     required MixJobResult result,
     required String styleOrigin,
+    MixEditPlan? plan,
+    String? name,
   }) async {
     final record = await _withCover(
-        _recordFor(id: id, a: a, b: b, mode: mode, quality: quality, result: result, styleOrigin: styleOrigin),
+        _recordFor(
+            id: id,
+            a: a,
+            b: b,
+            mode: mode,
+            quality: quality,
+            result: result,
+            styleOrigin: styleOrigin,
+            plan: plan,
+            name: name),
         a,
         b);
     await _store.insert(record);
@@ -696,6 +736,7 @@ class HeardyMixerProvider extends ChangeNotifier {
     _coalescing = false;
     _analysis = null;
     _editPlan = null;
+    _restoredPlan = null;
     _analysisQuality = null;
     _outputEnvelope = const [];
   }
@@ -752,7 +793,8 @@ class HeardyMixerProvider extends ChangeNotifier {
         _analyzeJob = null;
       }
       _analysis = analysis;
-      _editPlan = analysis.auto.plan;
+      _editPlan = _planToEdit(analysis);
+      _restoredPlan = null;
       _analysisQuality = quality;
       _phase = MixerPhase.idle;
       _stage = null;
@@ -833,6 +875,7 @@ class HeardyMixerProvider extends ChangeNotifier {
     _forgetPreview();
     final a = _slots[MixerSlotId.a]!, b = _slots[MixerSlotId.b]!;
     final quality = _analysisQuality ?? _quality;
+    final from = _editingFrom;
     _editPlan = plan;
     _cancelRequested = false;
     _lastRecord = null;
@@ -875,9 +918,18 @@ class HeardyMixerProvider extends ChangeNotifier {
         _job = null;
       }
       _outputEnvelope = result.outputEnvelope;
+      final name = await _versionName(from);
       if (preview) {
         _previewRecord = _recordFor(
-            id: id, a: a, b: b, mode: plan.mode, quality: quality, result: result, styleOrigin: MixRecord.kStyleEdited);
+            id: id,
+            a: a,
+            b: b,
+            mode: plan.mode,
+            quality: quality,
+            result: result,
+            styleOrigin: MixRecord.kStyleEdited,
+            plan: plan,
+            name: name);
         _previewPlan = plan;
         _previewPersisted = false;
         _outputEnvelope = const [];
@@ -893,7 +945,9 @@ class HeardyMixerProvider extends ChangeNotifier {
             mode: plan.mode,
             quality: quality,
             result: result,
-            styleOrigin: MixRecord.kStyleEdited);
+            styleOrigin: MixRecord.kStyleEdited,
+            plan: plan,
+            name: name);
         _lastFromEditor = true;
       }
     } catch (e) {
@@ -910,6 +964,99 @@ class HeardyMixerProvider extends ChangeNotifier {
       }
     }
   }
+
+  /// Plan con el que arranca el editor: el guardado del mix que se retoca, si
+  /// existe y sigue cuadrando con este anÃ¡lisis; si no, el automÃ¡tico.
+  MixEditPlan _planToEdit(MixEditAnalysis analysis) {
+    final saved = _restoredPlan;
+    if (saved == null) return analysis.auto.plan;
+    final problems = validateEditPlan(saved,
+        a: MixEditSongInfo(bars: analysis.auto.summaryA.planBars),
+        b: MixEditSongInfo(bars: analysis.auto.summaryB.planBars));
+    // El editor deja planes con tramos que se pisan; lo que invalida el guardado
+    // es que sus compases ya no existan en las canciones analizadas.
+    final fits = !problems.any((p) =>
+        p.kind == MixPlanProblemKind.segmentOutsideSource || p.kind == MixPlanProblemKind.segmentOutsideTimeline);
+    return fits ? saved : analysis.auto.plan;
+  }
+
+  /// Nombre del mix nuevo cuando sale de retocar [from]; `null` si no es un retoque.
+  Future<String?> _versionName(MixRecord? from) async {
+    if (from == null) return null;
+    var names = const <String>[];
+    try {
+      if (_store case final MixNameSource source) names = await source.mixNames();
+    } catch (e) {
+      print('Mix: no se pudieron leer los nombres de los mixes (${e.runtimeType})');
+    }
+    return nextMixVersionName(from.name, names);
+  }
+
+  /// Carga un mix guardado para retocarlo: sus dos canciones, el modo, la
+  /// calidad y el estilo que eligiÃ³ el usuario. Primero resuelve todo y solo
+  /// despuÃ©s lo aplica, asÃ­ un fallo no deja el estado a medias. DespuÃ©s
+  /// [analyze] arma el plan (el guardado, si hay). Lo que se renderice hasta
+  /// [endEditSession] es una versiÃ³n nueva de este mix.
+  Future<MixLoadResult> loadFromRecord(MixRecord record) async {
+    await ensureReady();
+    if (_busy) return MixLoadResult.busy;
+    if (!editorAvailable) return MixLoadResult.editorUnavailable;
+    final gen = ++_loadGen;
+    try {
+      final a = await _slotFromRecord(record.songAId, record.remoteAId);
+      final b = await _slotFromRecord(record.songBId, record.remoteBId);
+      if (_disposed || _busy || gen != _loadGen) return MixLoadResult.busy;
+      _slotGen[MixerSlotId.a] = _slotGen[MixerSlotId.a]! + 1;
+      _slotGen[MixerSlotId.b] = _slotGen[MixerSlotId.b]! + 1;
+      _resolving.clear();
+      _clearOutcome();
+      _slots[MixerSlotId.a] = a;
+      _slots[MixerSlotId.b] = b;
+      _mode = MixMode.values.where((m) => m.name == record.mode).firstOrNull ?? MixMode.automatic;
+      final quality = MixQualityMode.values.where((q) => q.name == record.quality).firstOrNull;
+      if (quality != null && qualityOptions.any((o) => o.mode == quality)) _quality = quality;
+      final style = record.styleOrigin == MixRecord.kStyleChosen
+          ? MixTemplate.values.where((t) => t.name == record.styleId).firstOrNull
+          : null;
+      _template = style != null && templateSupportsMode(style, _mode) ? style : null;
+      _editingFrom = record;
+      _restoredPlan = _parsePlan(record.planJson);
+      return MixLoadResult.loaded;
+    } on _MixSourceMissing {
+      return MixLoadResult.songMissing;
+    } catch (e) {
+      print('Mix: no se pudo cargar el mix para retocarlo (${e.runtimeType})');
+      return MixLoadResult.songUnreachable;
+    } finally {
+      _notify();
+    }
+  }
+
+  int _loadGen = 0;
+
+  Future<MixerSlot> _slotFromRecord(String? songId, String? videoId) async {
+    if (songId != null) {
+      final song = await _songLookup(songId);
+      if (song == null || song.missing) throw const _MixSourceMissing();
+      return MixerSlot.library(song);
+    }
+    if (videoId == null) throw const _MixSourceMissing();
+    return MixerSlot.remote(await _source.resolve('https://www.youtube.com/watch?v=$videoId'));
+  }
+
+  MixEditPlan? _parsePlan(String? json) {
+    if (json == null) return null;
+    try {
+      return MixEditPlan.fromJson(jsonDecode(json) as Map<String, dynamic>);
+    } catch (e) {
+      print('Mix: el plan guardado no se pudo leer (${e.runtimeType})');
+      return null;
+    }
+  }
+
+  /// Termina el retoque: lo que se renderice despuÃ©s ya no es una versiÃ³n del
+  /// mix cargado. Un render en curso conserva el nombre con el que empezÃ³.
+  void endEditSession() => _editingFrom = null;
 
   /// Vuelve del resultado (o de un fallo del render) al editor, conservando
   /// el análisis y el plan para seguir editando.
@@ -947,6 +1094,7 @@ class HeardyMixerProvider extends ChangeNotifier {
   /// temporal de canciones buscadas.
   Future<void> reset() async {
     if (_busy) return;
+    _editingFrom = null;
     _clearOutcome();
     try {
       await _services?.sourceCache.clear();
@@ -981,4 +1129,8 @@ class HeardyMixerProvider extends ChangeNotifier {
     _modelCancel?.cancel();
     super.dispose();
   }
+}
+
+class _MixSourceMissing implements Exception {
+  const _MixSourceMissing();
 }

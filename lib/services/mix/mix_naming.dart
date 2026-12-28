@@ -75,3 +75,39 @@ String? normalizeMixName(String name) {
   if (clean.isEmpty) return null;
   return clean.length > kMaxEditedMixNameLength ? clean.substring(0, kMaxEditedMixNameLength).trim() : clean;
 }
+
+final _versionSuffix = RegExp(r'^(.*\S)\s+[Vv](\d{1,6})$');
+
+// Un sufijo " V<n>" mide hasta 8 caracteres: la base se compara recortada a lo
+// que cabe junto a él, para que un nombre largo ya recortado se reconozca.
+const _kVersionKeyLength = kMaxEditedMixNameLength - 8;
+
+(String base, int version) _splitVersion(String name) {
+  final clean = name.replaceAll(_spaces, ' ').trim();
+  final m = _versionSuffix.firstMatch(clean);
+  return m == null ? (clean, 0) : (m.group(1)!, int.parse(m.group(2)!));
+}
+
+String _versionKey(String base) {
+  final lower = base.toLowerCase();
+  return (lower.length > _kVersionKeyLength ? lower.substring(0, _kVersionKeyLength) : lower).trim();
+}
+
+/// Nombre para un mix retocado: el de [base] sin su " V<n>" más " V<n+1>", con
+/// n el mayor entre [existingNames] del mismo mix (el nombre sin sufijo cuenta
+/// como 0) y el del propio [base]. Así nunca coincide con un mix anterior. Si
+/// no cabe en 80 caracteres se recorta la base, nunca el sufijo.
+String nextMixVersionName(String base, Iterable<String> existingNames) {
+  final (clean, own) = _splitVersion(base);
+  final root = clean.isEmpty ? kFallbackMixName : clean;
+  final key = _versionKey(root);
+  var highest = own;
+  for (final name in existingNames) {
+    final (other, n) = _splitVersion(name);
+    if (n > highest && _versionKey(other) == key) highest = n;
+  }
+  final suffix = ' V${highest + 1}';
+  final room = kMaxEditedMixNameLength - suffix.length;
+  final head = root.length > room ? root.substring(0, room).trim() : root;
+  return '$head$suffix';
+}

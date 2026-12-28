@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import 'package:audio_service/audio_service.dart';
@@ -6,8 +9,11 @@ import '../models/playlist.dart';
 import '../models/song.dart';
 import '../services/database_helper.dart';
 import '../services/audio_player_handler.dart';
+import '../services/playback_lifecycle_logic.dart';
 import '../services/playback_state_service.dart';
+import '../services/shuffle_logic.dart';
 import '../services/friendly_error.dart';
+import '../services/library_tidy_service.dart';
 import '../services/online_playlist_logic.dart';
 import '../services/storage_service.dart';
 import '../services/stream_resolver.dart';
@@ -15,6 +21,7 @@ import '../services/stream_resolver.dart';
 class MusicProvider with ChangeNotifier {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
   final StorageService _storageService;
+  final LibraryTidyService _tidyService;
 
   List<Playlist> _playlists = [];
   List<Song> _currentPlaylistSongs = [];
@@ -39,11 +46,81 @@ class MusicProvider with ChangeNotifier {
   // never saw anything imported after the app's cold start.
   int get librarySongsVersion => _librarySongsVersion;
 
-  MusicProvider({StorageService? storageService})
-      : _storageService = storageService ?? StorageService() {
+  MusicProvider({StorageService? storageService, LibraryTidyService? tidyService})
+      : _storageService = storageService ?? StorageService(),
+        _tidyService = tidyService ?? LibraryTidyService(storageService: storageService) {
     loadPlaylists();
     refreshInboxCount();
     refreshLibraryRootUri();
+  }
+
+  // Canciones que el ordenamiento inicial movió, pendientes de avisar una sola
+  // vez al usuario (la pantalla de inicio las toma con [takeTidyNotice]).
+  int? _pendingTidyNotice;
+  int? get pendingTidyNotice => _pendingTidyNotice;
+
+  /// Devuelve y olvida el aviso pendiente del ordenamiento inicial.
+  int? takeTidyNotice() {
+    final count = _pendingTidyNotice;
+    _pendingTidyNotice = null;
+    return count;
+  }
+
+  /// Id de la canción que suena ahora, para que ningún ordenamiento mueva el
+  /// archivo bajo el reproductor (su `MediaItem` conserva la uri vieja). Lo
+  /// conecta `main.dart`.
+  String? Function()? playingSongIdReader;
+
+  Set<String> get _protectedSongIds {
+    final id = playingSongIdReader?.call();
+    return id == null ? const {} : {id};
+  }
+
+  /// Pasada única, en el primer arranque tras instalar la versión que mueve
+  /// cada canción a la carpeta de su playlist: ordena lo que ya estaba suelto
+  /// o en otra carpeta. Debe correr antes de restaurar la reproducción, así la
+  /// cola restaurada ya lee las uris nuevas. Nunca falla: sin carpeta válida
+  /// espera al siguiente arranque.
+  Future<void> runInitialLibraryTidy() async {
+    try {
+      await refreshLibraryRootUri();
+      final rootUri = _libraryRootUri;
+      if (rootUri == null) return;
+      final report = await _tidyService.runInitialTidy(
+        rootUri: rootUri,
+        protectedSongIds: _protectedSongIds,
+      );
+      if (report == null || report.moved == 0) return;
+      _pendingTidyNotice = report.moved;
+      await _afterSongsMoved();
+    } catch (e) {
+      print('Error ordenando la biblioteca: $e');
+    }
+  }
+
+  Future<void> _afterSongsMoved() async {
+    if (_currentPlaylistId != null) await loadSongsForPlaylist(_currentPlaylistId!);
+    notifyLibraryChanged();
+  }
+
+  /// Tras asignar [songIds] a [playlistId], deja el archivo de cada una dentro
+  /// de la carpeta de esa playlist (si ya está en la carpeta de alguna de sus
+  /// playlists no se mueve). Nunca falla: si no se puede mover, la asignación
+  /// ya quedó hecha y el archivo se queda donde estaba.
+  Future<void> placeSongsInPlaylistFolder(List<String> songIds, String playlistId) async {
+    try {
+      final rootUri = _libraryRootUri ?? await _storageService.getLibraryRootUri();
+      if (rootUri == null || songIds.isEmpty) return;
+      final report = await _tidyService.tidy(
+        rootUri: rootUri,
+        onlySongIds: songIds.toSet(),
+        preferredHome: {for (final id in songIds) id: playlistId},
+        protectedSongIds: _protectedSongIds,
+      );
+      if (report.moved > 0) await _afterSongsMoved();
+    } catch (e) {
+      print('Error moviendo canciones a la carpeta de la playlist $playlistId: $e');
+    }
   }
 
   /// Call after a scan completes — signals every screen that lists songs
@@ -155,6 +232,7 @@ class MusicProvider with ChangeNotifier {
       final currentMediaId = savedState['currentMediaId'] as String;
       final position = savedState['position'] as Duration;
       final queueIds = savedState['queueIds'] as List<String>;
+      final originalQueueIds = savedState['originalQueueIds'] as List<String>?;
       final isPlaying = savedState['isPlaying'] as bool;
       final shuffleModeStr = savedState['shuffleModeStr'] as String?;
       final speed = savedState['speed'] as double?;
@@ -179,9 +257,15 @@ class MusicProvider with ChangeNotifier {
 
       // Reconstruir la queue CON filePath y artPath en extras
       final playlist = _playlists.firstWhere((p) => p.id == playlistId);
-      final queueSongs = _currentPlaylistSongs.where((song) {
-        return queueIds.contains(song.id);
-      }).toList();
+      final shuffleOn = shuffleModeStr == AudioServiceShuffleMode.all.name;
+      final restored = restoreQueueOrders(
+        _currentPlaylistSongs,
+        queueIds,
+        originalQueueIds,
+        shuffleOn,
+        (song) => song.id,
+      );
+      final queueSongs = restored.queue;
 
       if (queueSongs.isEmpty) {
         print('La queue guardada está vacía o inválida');
@@ -189,7 +273,7 @@ class MusicProvider with ChangeNotifier {
         return;
       }
 
-      final mediaItems = queueSongs.map((song) => MediaItem(
+      MediaItem toMediaItem(Song song) => MediaItem(
         id: song.id,
         album: playlist.name,
         title: song.title,
@@ -201,7 +285,9 @@ class MusicProvider with ChangeNotifier {
           'artPath': song.artPath,
           'playlist_id': playlistId,
         },
-      )).toList();
+      );
+      final mediaItems = queueSongs.map(toMediaItem).toList();
+      final originalItems = restored.original?.map(toMediaItem).toList();
 
       // Restaurar shuffle y repeat mode ANTES de cargar
       if (shuffleModeStr != null) {
@@ -228,18 +314,18 @@ class MusicProvider with ChangeNotifier {
         }
       }
 
-      // Cargar playlist con o sin reproducción según el estado guardado
-      if (isPlaying) {
-        // Estaba reproduciendo: cargar y reproducir desde la posición
-        await audioHandler.playPlaylist(mediaItems, currentMediaId);
-        await Future.delayed(const Duration(milliseconds: 150));
-        await audioHandler.seek(position);
-      } else {
-        // Estaba pausado: cargar fuente de audio SIN reproducir
-        await audioHandler.restorePlaylist(mediaItems, currentMediaId, position);
+      await audioHandler.restorePlaylist(
+        mediaItems,
+        currentMediaId,
+        position,
+        originalOrder: originalItems,
+      );
+      if (resumesPlaybackOnRestore(wasPlaying: isPlaying, isAndroid: Platform.isAndroid)) {
+        // Sin await: `play()` no vuelve hasta que la canción se pausa o termina.
+        unawaited(audioHandler.play().catchError((Object _) {}));
       }
 
-      print('Estado de reproducción restaurado exitosamente (${isPlaying ? "PLAYING" : "PAUSED"} en ${position.inSeconds}s)');
+      print('Estado de reproducción restaurado en ${position.inSeconds}s');
     } catch (e) {
       print('Error restaurando estado de reproducción: $e');
       await PlaybackStateService.clearState();
@@ -627,7 +713,8 @@ class MusicProvider with ChangeNotifier {
   }
 
   /// Moves a song from one playlist to another (removed from source, appended
-  /// to target). File on disk is never touched.
+  /// to target) and, unless it already sits in a folder of one of its
+  /// playlists, moves its file into the target playlist's folder.
   Future<void> moveSongToPlaylist(
     String songId,
     String fromPlaylistId,
@@ -635,6 +722,7 @@ class MusicProvider with ChangeNotifier {
   ) async {
     try {
       await _dbHelper.moveSongToPlaylist(songId, fromPlaylistId, toPlaylistId);
+      await placeSongsInPlaylistFolder([songId], toPlaylistId);
       if (_currentPlaylistId == fromPlaylistId) {
         await loadSongsForPlaylist(fromPlaylistId);
       }
@@ -644,7 +732,8 @@ class MusicProvider with ChangeNotifier {
   }
 
   /// Copies a song into another playlist, appended at the end. Source
-  /// playlist is left untouched.
+  /// playlist is left untouched, and so is the file: one physical copy stays
+  /// where it is, inside the folder of the playlist it came from.
   Future<void> copySongToPlaylist(String songId, String toPlaylistId) async {
     try {
       await _dbHelper.assignSongsToPlaylists([songId], [toPlaylistId]);

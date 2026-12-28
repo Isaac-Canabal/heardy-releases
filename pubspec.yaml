@@ -1,7 +1,7 @@
 name: heardy
 description: An offline-first local music library player.
 publish_to: 'none'
-version: 1.2.8+19
+version: 1.2.9+20
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
@@ -144,6 +144,13 @@ flutter:
     - assets/fonts/nunito/OFL.txt
     - assets/fonts/lora/OFL.txt
     - assets/fonts/ibm_plex_mono/OFL.txt
+    # Temas: cada carpeta es de un solo tema (preview.png, imágenes, OFL.txt).
+    # Una subcarpeta necesita su propia línea.
+    - assets/skins/bastidor/
+    - assets/skins/canto/
+    - assets/skins/gota/
+    - assets/skins/sumi/
+    - assets/skins/noir/
   fonts:
     - family: Nunito
       fonts:
@@ -166,3 +173,71 @@ flutter:
           weight: 600
         - asset: assets/fonts/ibm_plex_mono/IBMPlexMono-Bold.ttf
           weight: 700
+    # Tipografías de los temas: cada uno añade sus familias bajo su comentario,
+    # con el prefijo del tema (p. ej. "Sumi Chonburi").
+    # --- skin: bastidor ---
+    - family: Bastidor Archivo
+      fonts:
+        - asset: assets/skins/bastidor/Archivo-400.ttf
+        - asset: assets/skins/bastidor/Archivo-600.ttf
+          weight: 600
+        - asset: assets/skins/bastidor/Archivo-700.ttf
+          weight: 700
+    - family: Bastidor Archivo Narrow
+      fonts:
+        - asset: assets/skins/bastidor/ArchivoNarrow-600.ttf
+          weight: 600
+        - asset: assets/skins/bastidor/ArchivoNarrow-800.ttf
+          weight: 800
+    # --- skin: canto ---
+    - family: Canto Archivo
+      fonts:
+        - asset: assets/skins/canto/Archivo.ttf
+    - family: Canto Anybody
+      fonts:
+        - asset: assets/skins/canto/Anybody.ttf
+    - family: Canto Besley
+      fonts:
+        - asset: assets/skins/canto/Besley.ttf
+    - family: Canto Martian
+      fonts:
+        - asset: assets/skins/canto/MartianMono.ttf
+    # --- skin: gota ---
+    - family: Gota Nunito
+      fonts:
+        - asset: assets/skins/gota/GotaNunito-SemiBold.ttf
+          weight: 600
+        - asset: assets/skins/gota/GotaNunito-ExtraBold.ttf
+          weight: 800
+        - asset: assets/skins/gota/GotaNunito-Black.ttf
+          weight: 900
+    - family: Gota Nunito Titulos
+      fonts:
+        - asset: assets/skins/gota/GotaNunito-ExtraBlack.ttf
+          weight: 900
+    # --- skin: sumi ---
+    - family: Sumi Chonburi
+      fonts:
+        - asset: assets/skins/sumi/SumiChonburi.ttf
+    - family: Sumi Alegreya Sans
+      fonts:
+        - asset: assets/skins/sumi/SumiAlegreyaSans-400.ttf
+        - asset: assets/skins/sumi/SumiAlegreyaSans-500.ttf
+          weight: 500
+        - asset: assets/skins/sumi/SumiAlegreyaSans-700.ttf
+          weight: 700
+    # --- skin: noir ---
+    - family: Noir Figtree
+      fonts:
+        - asset: assets/skins/noir/Figtree-Regular.ttf
+        - asset: assets/skins/noir/Figtree-Medium.ttf
+          weight: 500
+        - asset: assets/skins/noir/Figtree-SemiBold.ttf
+          weight: 600
+    - family: Noir Marca
+      fonts:
+        - asset: assets/skins/noir/Figtree-Marca.ttf
+    - family: Noir Frank Ruhl
+      fonts:
+        - asset: assets/skins/noir/FrankRuhlLibre-Regular.ttf
+    # --- fin de skins ---

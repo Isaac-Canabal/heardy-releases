@@ -79,11 +79,12 @@ class StorageService {
 
   /// Carpeta de una playlist dentro de la raíz, creándola si no existe.
   ///
-  /// Es el único punto donde la app crea algo en la carpeta del usuario, y lo
-  /// hace por la enmienda a D3 (ver CLAUDE.md, DD3): crear archivos nuevos en
-  /// la carpeta que el usuario eligió para su música es el mecanismo de
-  /// importación. Lo que sigue prohibido es reorganizar o reescribir lo que
-  /// ya estaba ahí.
+  /// Es el único punto donde la app crea carpetas en la del usuario, y lo hace
+  /// por la enmienda a D3 (ver CLAUDE.md, DD3): crear archivos nuevos en la
+  /// carpeta que el usuario eligió para su música es el mecanismo de
+  /// importación, y a ella llegan también las canciones que se mueven a la
+  /// carpeta de su playlist (`LibraryTidyService`). Lo que sigue prohibido es
+  /// borrar o reescribir el audio fuera de una petición explícita.
   ///
   /// Se busca con `child()` antes de `mkdirp()`, misma cautela que
   /// [pickLibraryRoot], para no acabar con dos carpetas del mismo nombre.
@@ -114,17 +115,16 @@ class StorageService {
   ///
   /// Nunca borra una carpeta con contenido: podría tener un archivo suelto
   /// que el usuario metió ahí a mano, o el archivo físico de una canción que
-  /// sigue viva en otra playlist — mover una canción entre playlists nunca
-  /// mueve el archivo (CLAUDE.md, "Playlists viven en SQLite"), así que su
-  /// carpeta de origen puede seguir teniendo contenido válido aunque la
-  /// playlist que la creó ya no exista.
+  /// sigue viva en otra playlist — copiar una canción a otra playlist no mueve
+  /// el archivo, así que su carpeta de origen puede seguir teniendo contenido
+  /// válido aunque la playlist que la creó ya no exista.
   ///
   /// Busca la carpeta por el nombre *actual* de la playlist, igual que
   /// [resolvePlaylistFolder] — si la playlist fue renombrada después de
-  /// crearse, la carpeta física original nunca se renombró (mismo principio
-  /// de solo-importación), así que puede no encontrarse aquí. Se queda como
-  /// residuo, igual que ya pasa hoy con cualquier subcarpeta de una playlist
-  /// renombrada; no es una regresión de este método.
+  /// crearse, la carpeta física original nunca se renombra, así que puede no
+  /// encontrarse aquí. Se queda como residuo, igual que ya pasa hoy con
+  /// cualquier subcarpeta de una playlist renombrada; no es una regresión de
+  /// este método.
   Future<void> deletePlaylistFolderIfEmpty(String rootUri, String playlistName) async {
     try {
       final folder = await _findChildDir(rootUri, sanitizeFolderName(playlistName));

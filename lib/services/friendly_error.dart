@@ -453,6 +453,13 @@ String localizedErrorReport(AppLocalizations l10n, Object error, {String area = 
   return '${f.message}\n${l10n.errorCodeLine(f.code)}';
 }
 
+/// [localizedErrorReport] para las pantallas de Explorar: sin sesión, el 401
+/// es de un servidor anterior que exige cuenta, no una sesión caducada.
+String localizedExploreError(AppLocalizations l10n, Object error, {required bool signedIn}) =>
+    !signedIn && error is DownloadSourceException && error.kind == DownloadSourceErrorKind.unauthorized
+        ? l10n.exploreNeedsLoginBody
+        : localizedErrorReport(l10n, error);
+
 // ---------------------------------------------------------------------------
 // Mensajes en el idioma de la app
 // ---------------------------------------------------------------------------

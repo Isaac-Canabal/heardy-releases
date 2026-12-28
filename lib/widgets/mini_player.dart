@@ -8,11 +8,14 @@ import '../services/stream_queue_logic.dart';
 import '../providers/settings_provider.dart';
 import '../theme/app_theme.dart';
 import '../theme/area_colors.dart';
-import '../screens/now_playing_screen.dart';
+import '../screens/now_playing_route.dart';
+import '../skins/skin_page.dart';
+import '../skins/skin_slot.dart';
 import '../l10n/app_localizations.dart';
 import '../services/overlap_view.dart';
 import 'desktop_shell_scope.dart';
 import 'overlap_cover_stack.dart';
+import '../theme/app_colors.dart';
 
 /// Alto de la barra de progreso sobre el cuerpo del mini-reproductor.
 const double _progressHeight = 3;
@@ -91,8 +94,8 @@ class MiniPlayerTrackLabels extends StatelessWidget {
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: AppColors.onSurface,
             fontWeight: FontWeight.w700,
             fontSize: _titleFontSize,
           ),
@@ -103,7 +106,7 @@ class MiniPlayerTrackLabels extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.45),
+            color: AppColors.ink(0.45),
             fontSize: _artistFontSize,
           ),
         ),
@@ -123,6 +126,10 @@ class MiniPlayer extends StatelessWidget {
     if (DesktopShellScope.maybeOf(context) != null) {
       return const SizedBox.shrink();
     }
+    return SkinSlot(skinned: (context, skin) => skin.miniPlayer(context), original: _original);
+  }
+
+  Widget _original(BuildContext context) {
     final audioHandler = Provider.of<AudioPlayerHandler>(context);
     final colors = resolveMiniPlayerColors(
       context.select<SettingsProvider, Color?>(
@@ -157,7 +164,7 @@ class MiniPlayer extends StatelessWidget {
                     ),
                     child: LinearProgressIndicator(
                       value: progress.clamp(0.0, 1.0),
-                      backgroundColor: Colors.white.withValues(alpha: 0.08),
+                      backgroundColor: AppColors.ink(0.08),
                       valueColor: AlwaysStoppedAnimation<Color>(colors.progress),
                       minHeight: _progressHeight,
                     ),
@@ -177,12 +184,12 @@ class MiniPlayer extends StatelessWidget {
                   ),
                   border: Border(
                     top: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.08),
+                      color: AppColors.ink(0.08),
                     ),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.4),
+                      color: AppColors.shadow.withValues(alpha: 0.4),
                       blurRadius: 20,
                       offset: const Offset(0, -4),
                     ),
@@ -222,8 +229,8 @@ class MiniPlayer extends StatelessWidget {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.skip_previous_rounded,
-                          color: Colors.white, size: 26),
+                      icon: Icon(Icons.skip_previous_rounded,
+                          color: AppColors.onSurface, size: 26),
                       onPressed: () => audioHandler.skipToPrevious(),
                     ),
                     StreamBuilder<PlaybackState>(
@@ -258,8 +265,8 @@ class MiniPlayer extends StatelessWidget {
                       },
                     ),
                     IconButton(
-                      icon: const Icon(Icons.skip_next_rounded,
-                          color: Colors.white, size: 26),
+                      icon: Icon(Icons.skip_next_rounded,
+                          color: AppColors.onSurface, size: 26),
                       onPressed: () => audioHandler.skipToNext(),
                     ),
                   ],
@@ -273,22 +280,8 @@ class MiniPlayer extends StatelessWidget {
   }
 
   void _openNowPlaying(BuildContext context) {
-    Navigator.of(context).push(
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            const NowPlayingScreen(),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return SlideTransition(
-            position: animation.drive(
-              Tween(begin: const Offset(0, 1), end: Offset.zero).chain(
-                CurveTween(curve: Curves.easeInOutCubic),
-              ),
-            ),
-            child: child,
-          );
-        },
-      ),
-    );
+    final shell = SkinShellScope.maybeOf(context);
+    shell == null ? Navigator.of(context).push(nowPlayingRoute()) : shell.openNowPlaying();
   }
 
   Widget _buildAlbumArt(MediaItem item) {

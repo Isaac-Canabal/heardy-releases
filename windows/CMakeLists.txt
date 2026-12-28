@@ -251,9 +251,10 @@ endif()
 # ffmpeg.exe (build LGPL, no GPL) para la onda del seek bar en Windows: las
 # descargas son M4A fragmentado y Media Foundation no lo lee. Se descarga fijado
 # a un autobuild de BtbN/FFmpeg-Builds (n8.1.3, "win64-lgpl-shared") y verificado
-# por SHA-256; no se versiona. BtbN borra sus autobuilds a las pocas semanas:
-# cuando pase, subir FFMPEG_TAG/FFMPEG_DIRNAME al más reciente y copiar su hash
-# de checksums.sha256 del mismo release. El hash se comprueba aparte y no con
+# por SHA-256; no se versiona. BtbN borra sus autobuilds diarios a las pocas
+# semanas pero conserva el del último día de cada mes: fijar siempre uno de fin
+# de mes. Para cambiarlo, subir FFMPEG_TAG/FFMPEG_DIRNAME y copiar su hash de
+# checksums.sha256 del mismo release. El hash se comprueba aparte y no con
 # EXPECTED_HASH, porque con EXPECTED_HASH una descarga fallida (404) aborta todo
 # el build en vez de sólo dejar la onda desactivada. En CI (variable CI) sí se
 # aborta: un release sin ffmpeg pierde la onda y el nivelador de Windows sin
@@ -261,9 +262,9 @@ endif()
 # confiable: se extrae en su propio directorio nuevo y solo se copian
 # ffmpeg.exe, sus DLL y LICENSE.txt. La app lo busca en <exe>/ffmpeg/ffmpeg.exe;
 # sin el, la onda cae al Slider.
-set(FFMPEG_TAG "autobuild-2026-11-27-12-42")
-set(FFMPEG_DIRNAME "ffmpeg-n8.1.3-41-ga8029b6528-win64-lgpl-shared-8.1")
-set(FFMPEG_SHA256 "bb63313643f91add6ab97f546c216b07378476f4953f983c9e1c8875f4ff9558")
+set(FFMPEG_TAG "autobuild-2026-11-30-12-45")
+set(FFMPEG_DIRNAME "ffmpeg-n8.1.3-1018-g945159fc5b-win64-lgpl-shared-8.1")
+set(FFMPEG_SHA256 "ee25bbe9f737686b2184ff119cada3f3db3371e73d9a5839c63feaee84537d4e")
 set(FFMPEG_ZIP "${CMAKE_BINARY_DIR}/ffmpeg-dl/${FFMPEG_DIRNAME}.zip")
 set(FFMPEG_EXTRACT_DIR "${CMAKE_BINARY_DIR}/ffmpeg-extract-${FFMPEG_TAG}")
 set(FFMPEG_FILES

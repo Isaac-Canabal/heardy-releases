@@ -14,6 +14,7 @@ import '../services/library_diff.dart';
 import '../theme/app_theme.dart';
 import '../services/friendly_error.dart';
 import 'package:heardy/services/app_log.dart';
+import '../theme/app_colors.dart';
 
 enum _Phase { loading, error, noCloudLibrary, upToDate, matching, review, enqueuing, done }
 
@@ -423,7 +424,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
                 const SizedBox(height: 16),
                 Text(
                   l10n.restoreMatching(_matchedCount, _totalToMatch),
-                  style: const TextStyle(color: Colors.white70),
+                  style: TextStyle(color: AppColors.ink70),
                 ),
               ],
             ),
@@ -450,13 +451,13 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
             Text(
               text,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70),
+              style: TextStyle(color: AppColors.ink70),
             ),
             if (retry) ...[
               const SizedBox(height: 16),
               OutlinedButton(onPressed: _load, child: Text(AppLocalizations.of(context)!.restoreRetry)),
             ],
-            const Divider(height: 40, color: Colors.white12),
+            Divider(height: 40, color: AppColors.divider),
             _buildHistoryRestore(),
           ],
         ),
@@ -472,13 +473,13 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
         Text(
           l10n.restoreHistoryExplain,
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 12),
+          style: TextStyle(color: AppColors.ink(0.45), fontSize: 12),
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.white,
-            side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+            foregroundColor: AppColors.onSurface,
+            side: BorderSide(color: AppColors.ink(0.3)),
           ),
           icon: _restoringHistory
               ? const SizedBox(
@@ -495,7 +496,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
           Text(
             _historyResult!,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
+            style: TextStyle(color: AppColors.ink70, fontSize: 12),
           ),
         ],
       ],
@@ -514,7 +515,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: Text(
             skipped == 0 ? l10n.restoreFound(acceptable) : l10n.restoreFoundSkipped(acceptable, skipped),
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
+            style: TextStyle(color: AppColors.ink70, fontSize: 13),
           ),
         ),
         Expanded(
@@ -532,8 +533,8 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
                               orElse: () => const {},
                             )['name'] as String? ??
                             l10n.restoreDefaultPlaylist),
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: AppColors.onSurface,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
@@ -541,7 +542,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
                 ),
                 for (final match in entry.value) _MatchRow(match: match),
               ],
-              const Divider(height: 40, color: Colors.white12),
+              Divider(height: 40, color: AppColors.divider),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: _buildHistoryRestore(),
@@ -578,30 +579,30 @@ class _MatchRow extends StatelessWidget {
     final (icon, color, subtitle) = switch (match) {
       CloudSongMatch(isExactSource: true) => (
           Icons.verified_rounded,
-          Colors.greenAccent,
+          AppColors.success,
           l10n.restoreRowExact(match.artist),
         ),
       CloudSongMatch(isGoodMatch: true) => (
           Icons.check_circle_rounded,
-          Colors.greenAccent,
+          AppColors.success,
           match.artist,
         ),
       CloudSongMatch(isAcceptable: true) => (
           Icons.check_circle_outline_rounded,
-          Colors.orangeAccent,
+          AppColors.warning,
           l10n.restoreRowReview(match.artist, match.durationDiffSeconds ?? 0),
         ),
       _ => (
           Icons.cancel_outlined,
-          Colors.white38,
+          AppColors.ink38,
           l10n.restoreRowNoMatch(match.artist),
         ),
     };
     return ListTile(
       dense: true,
       leading: Icon(icon, color: color, size: 20),
-      title: Text(match.title, style: const TextStyle(color: Colors.white)),
-      subtitle: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+      title: Text(match.title, style: TextStyle(color: AppColors.onSurface)),
+      subtitle: Text(subtitle, style: TextStyle(color: AppColors.ink54, fontSize: 12)),
     );
   }
 }

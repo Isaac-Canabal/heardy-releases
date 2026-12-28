@@ -17,12 +17,20 @@ String shortSongTitle(String title, {int max = 26, String fallback = ''}) {
 }
 
 /// Seconds that one bar lasts at [tempoBpm] (4 beats per bar); 0 for an invalid tempo.
-double barSeconds(double tempoBpm) => tempoBpm.isFinite && tempoBpm > 0 ? 240 / tempoBpm : 0;
+double barSeconds(double tempoBpm) => mixBarSeconds(tempoBpm);
 
 /// `m:ss`.
 String clockText(double seconds) {
   final s = seconds.isFinite && seconds > 0 ? seconds.floor() : 0;
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+}
+
+/// `m:ss`, or `m:ss.t` (tenths) when the time is not a whole second: the exact
+/// start of a block that can sit between two bars.
+String preciseClockText(double seconds) {
+  final tenths = seconds.isFinite && seconds > 0 ? (seconds * 10).round() : 0;
+  if (tenths % 10 == 0) return clockText(tenths / 10);
+  return '${clockText((tenths ~/ 10).toDouble())}.${tenths % 10}';
 }
 
 /// The time at which output bar [bar] starts.
@@ -67,8 +75,9 @@ MixBlockKind mixBlockKind(MixLayer layer) => switch (layer) {
       MixLayer.mix => MixBlockKind.both,
     };
 
-/// One block per segment that lasts something, in plan order.
-List<MixBlock> mixBlocks(List<MixEditSegment> segments, int totalBars, {int selectedIndex = -1}) {
+/// One block per segment that lasts something, in plan order. [barSec] (seconds
+/// per bar) lets blocks moved by seconds sit between two bars.
+List<MixBlock> mixBlocks(List<MixEditSegment> segments, int totalBars, {int selectedIndex = -1, double barSec = 0}) {
   if (totalBars <= 0) return const [];
   return [
     for (var i = 0; i < segments.length; i++)
@@ -77,24 +86,25 @@ List<MixBlock> mixBlocks(List<MixEditSegment> segments, int totalBars, {int sele
           index: i,
           song: segments[i].song,
           kind: mixBlockKind(segments[i].layer),
-          start: (segments[i].outBar / totalBars).clamp(0.0, 1.0),
-          end: (segments[i].endBar / totalBars).clamp(0.0, 1.0),
+          start: (segments[i].startBars(barSec) / totalBars).clamp(0.0, 1.0),
+          end: (segments[i].endBars(barSec) / totalBars).clamp(0.0, 1.0),
           selected: i == selectedIndex,
         ),
   ];
 }
 
-/// The block the user touched: the last one covering [bar] on the touched row
-/// (music on top, voice below; a block with both answers in either row), or
-/// else the last one covering the bar at all, or -1.
-int blockIndexAt(List<MixEditSegment> segments, {required int bar, required bool voiceRow}) {
+/// The block the user touched: the last one covering [bar] on the touched song's
+/// row (song 1 / 'a' on top, song 2 / 'b' below), or else the last one covering
+/// the bar at all, or -1. A bar counts as covered when the block covers its
+/// middle, so a block moved by seconds answers for the bar it mostly sits on.
+int blockIndexAt(List<MixEditSegment> segments, {required int bar, required String song, double barSec = 0}) {
   var any = -1;
+  final mid = bar + 0.5;
   for (var i = segments.length - 1; i >= 0; i--) {
     final s = segments[i];
-    if (s.bars <= 0 || bar < s.outBar || bar >= s.endBar) continue;
+    if (s.bars <= 0 || mid < s.startBars(barSec) || mid >= s.endBars(barSec)) continue;
     any = any < 0 ? i : any;
-    final onRow = s.layer == MixLayer.mix || (s.layer == MixLayer.vocals) == voiceRow;
-    if (onRow) return i;
+    if (s.song == song) return i;
   }
   return any;
 }

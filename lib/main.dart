@@ -33,6 +33,7 @@ import 'services/server_pool.dart';
 import 'services/stream_resolver.dart';
 import 'services/ytdlp_local_client.dart';
 import 'services/ytdlp_local_stream_resolver.dart';
+import 'services/incoming_audio_service.dart';
 import 'services/ytdlp_server_source.dart';
 import 'services/system_notifications.dart';
 import 'providers/auth_provider.dart';
@@ -52,10 +53,11 @@ import 'providers/lan_sync_provider.dart';
 import 'services/folder_sync_service.dart';
 import 'services/library_storage.dart';
 import 'providers/sync_provider.dart';
+import 'screens/incoming_audio_flow.dart';
 import 'screens/legal_screen.dart';
 import 'screens/update_required_screen.dart';
 import 'screens/main_shell_screen.dart';
-import 'screens/playlist_detail_screen.dart';
+import 'screens/playlist_page.dart';
 import 'services/desktop_layout.dart';
 import 'services/desktop_shortcuts.dart';
 import 'services/desktop_taskbar_service.dart';
@@ -69,6 +71,14 @@ import 'screens/mixes_screen.dart';
 import 'theme/app_theme.dart';
 import 'widgets/desktop_title_bar.dart';
 import 'package:heardy/services/app_log.dart';
+import 'providers/guide_controller.dart';
+import 'providers/skin_provider.dart';
+import 'skins/skin_registry.dart';
+import 'skins/skin_slot.dart';
+import 'skins/skin_transition.dart';
+import 'widgets/guide_overlay.dart';
+import 'package:heardy/services/exit_diagnostics.dart';
+import 'package:heardy/services/run_once_on_resume.dart';
 
 /// `true` en Windows/Linux/macOS. Todo lo que sólo existe en el APK Android
 /// (SAF, notificación de reproducción, tarea en primer plano, cuenta vía
@@ -152,9 +162,60 @@ Future<TransitionPlayback?> Function(String, String, String) _transitionLookupFo
   };
 }
 
+/// Avisos del sistema: prepara el plugin y atiende el toque que arrancó la app.
+/// Nunca lanza ni espera sin límite: sin esto la app abre igual, y `main()`
+/// puede estar corriendo sin ninguna Activity (ver [RunOnceOnResume]).
+Future<void> _initLocalNotifications() async {
+  const timeout = Duration(seconds: 5);
+  try {
+    // A fresh instance is enough: flutter_local_notifications initializes the
+    // plugin platform-wide, so any other instance (e.g. AudioPlayerHandler's
+    // own for playback-error notifications) shares this same initialization.
+    final plugin = FlutterLocalNotificationsPlugin();
+    await plugin
+        .initialize(
+          const InitializationSettings(
+            android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          ),
+          // Toque en primer plano, o que trae la app de fondo — cubre los
+          // botones de "descargar"/"ver" de la notificación de versión nueva
+          // (`NotificationsProvider`/`system_notifications.dart`), marcados
+          // `showsUserInterface: true` justo para que este callback sea el que
+          // siempre corre, nunca uno en un isolate de segundo plano.
+          onDidReceiveNotificationResponse: (response) {
+            handleSystemNotificationTap(response.actionId ?? response.payload);
+          },
+        )
+        .timeout(timeout);
+    // El caso que el callback de arriba no cubre: la app estaba
+    // completamente cerrada y el toque en la notificación es lo que la
+    // arrancó. `initialize()` ya devolvió antes de que hubiera nada
+    // escuchando, así que hay que revisar esto aparte.
+    final launchDetails = await plugin.getNotificationAppLaunchDetails().timeout(timeout);
+    if (launchDetails?.didNotificationLaunchApp ?? false) {
+      final response = launchDetails!.notificationResponse;
+      handleSystemNotificationTap(response?.actionId ?? response?.payload);
+    }
+  } catch (e) {
+    appLog('Notificaciones locales no disponibles (${e.runtimeType})');
+  }
+}
+
+/// Sin una Activity visible el plugin de permisos responde con un error.
+Future<void> _requestNotificationPermission() async {
+  try {
+    if (await Permission.notification.isDenied) {
+      await Permission.notification.request();
+    }
+  } catch (e) {
+    appLog('No se pudo pedir el permiso de notificaciones (${e.runtimeType})');
+  }
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerFontLicenses();
+  SkinRegistry.registerLicenses();
   registerMixLicenses();
 
   // `sqflite` no tiene motor propio de base de datos en escritorio (a
@@ -220,11 +281,6 @@ void main() async {
     FlutterForegroundTask.initCommunicationPort();
   }
 
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
-
   await DatabaseHelper.instance.database;
 
   if (Platform.isAndroid) {
@@ -239,36 +295,7 @@ void main() async {
     // de Firebase Auth por HTTP en vez de este SDK, sin necesitar
     // `Firebase.initializeApp()` en absoluto.
     await Firebase.initializeApp();
-
-    const AndroidInitializationSettings initializationSettingsAndroid =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
-    const InitializationSettings initializationSettings = InitializationSettings(
-      android: initializationSettingsAndroid,
-    );
-    // A fresh instance is enough: flutter_local_notifications initializes the
-    // plugin platform-wide, so any other instance (e.g. AudioPlayerHandler's
-    // own for playback-error notifications) shares this same initialization.
-    final localNotificationsPlugin = FlutterLocalNotificationsPlugin();
-    await localNotificationsPlugin.initialize(
-      initializationSettings,
-      // Toque en primer plano, o que trae la app de fondo — cubre los
-      // botones de "descargar"/"ver" de la notificación de versión nueva
-      // (`NotificationsProvider`/`system_notifications.dart`), marcados
-      // `showsUserInterface: true` justo para que este callback sea el que
-      // siempre corre, nunca uno en un isolate de segundo plano.
-      onDidReceiveNotificationResponse: (response) {
-        handleSystemNotificationTap(response.actionId ?? response.payload);
-      },
-    );
-    // El caso que el callback de arriba no cubre: la app estaba
-    // completamente cerrada y el toque en la notificación es lo que la
-    // arrancó. `initialize()` ya devolvió antes de que hubiera nada
-    // escuchando, así que hay que revisar esto aparte.
-    final launchDetails = await localNotificationsPlugin.getNotificationAppLaunchDetails();
-    if (launchDetails?.didNotificationLaunchApp ?? false) {
-      final response = launchDetails!.notificationResponse;
-      handleSystemNotificationTap(response?.actionId ?? response?.payload);
-    }
+    await _initLocalNotifications();
   }
 
   // `audio_service` no declara soporte de escritorio. `AudioService.init()`
@@ -296,12 +323,6 @@ void main() async {
     await taskbarService!.init();
   }
 
-  if (Platform.isAndroid) {
-    if (await Permission.notification.isDenied) {
-      await Permission.notification.request();
-    }
-  }
-
   final musicProvider = MusicProvider();
   final settingsProvider = SettingsProvider();
   // Firebase Auth (el SDK) no corre en escritorio (Hallazgo 3 del plan de
@@ -316,11 +337,12 @@ void main() async {
   // Android, yt-dlp.exe en Windows): sin sesión, sin cupo y sin servidor. La
   // fuente del servidor queda sólo para Explorar, que `DeviceDownloadSource`
   // le delega. Lee la configuración por closures, no por copia: iniciar o
-  // cerrar sesión tiene efecto inmediato.
+  // cerrar sesión tiene efecto inmediato. Explorar no exige cuenta: sin sesión,
+  // o con el correo sin verificar (el servidor respondería 403), va sin token.
   final serverPool = ServerPool(OfficialServer.urls);
   final serverSource = YtdlpServerSource(
     baseUrl: () => settingsProvider.downloadServerUrl,
-    authToken: () => authProvider.idToken(),
+    authToken: () async => authProvider.isReady ? await authProvider.idToken() : null,
     pool: serverPool,
   );
   String? ytdlpPath;
@@ -338,7 +360,10 @@ void main() async {
       : (ytdlpPath != null ? WindowsDeviceBackend(YtdlpLocalClient(ytdlpPath)) : const UnavailableDeviceBackend());
   final DownloadSource downloadSource = DeviceDownloadSource(backend: deviceBackend, explore: serverSource);
   final downloadProvider = DownloadProvider(
-    service: DownloadService(source: downloadSource),
+    service: DownloadService(
+      source: downloadSource,
+      playingSongId: () => audioHandler.mediaItem.value?.id,
+    ),
     source: downloadSource,
     // Así se entera la biblioteca de una descarga nueva sin que
     // DownloadProvider tenga que conocer a MusicProvider.
@@ -381,7 +406,19 @@ void main() async {
     coverMaker: fusedMixCoverMaker(),
   );
   final playlistTransitionsProvider = PlaylistTransitionsProvider(service: createTransitionService);
-  final MixLibrary mixLibrary = LocalMixLibrary(saver: DownloadService(source: downloadSource).importPrivateAudio);
+  final MixLibrary mixLibrary = LocalMixLibrary(
+    saver: DownloadService(
+      source: downloadSource,
+      playingSongId: () => audioHandler.mediaItem.value?.id,
+    ).importPrivateAudio,
+  );
+  // Quien recibe archivos de otras apps o los importa a mano: una canción
+  // corriente de la biblioteca, sea cual sea el camino por el que llegó.
+  final ExternalAudioImporter externalAudioImporter = DownloadService(
+    source: downloadSource,
+    playingSongId: () => audioHandler.mediaItem.value?.id,
+  ).importExternalAudio;
+  final incomingAudioService = IncomingAudioService();
   registerMixesSection();
   bindCloudFollowsRefresh(syncProvider, followedArtistsProvider.load);
   final folderSyncProvider = FolderSyncProvider(
@@ -408,9 +445,16 @@ void main() async {
   );
   // Se carga antes de `runApp` para que un bloqueo ya conocido se vea en el
   // primer fotograma, aun sin red.
+  // También antes de `runApp`: el primer fotograma ya sale con el tema elegido.
+  final skinProvider = SkinProvider();
+  await skinProvider.ensureLoaded();
   final updateGateProvider = UpdateGateProvider();
   await updateGateProvider.load();
   updateGateProvider.attachBackGuard();
+  final guideController = GuideController(
+    onCompleted: settingsProvider.markGuideCompleted,
+    onSkinGuideCompleted: skinProvider.markGuideCompleted,
+  )..attachBackGuard();
   final notificationsProvider = NotificationsProvider(
     cloudSource: cloudSource,
     language: () => settingsProvider.language,
@@ -425,6 +469,7 @@ void main() async {
     }).distinct(),
   );
   audioHandler.onCrossfadeVoiceReady = audioEffectsService.reapplyEqualizer;
+  audioHandler.restoreSession = () => musicProvider.restorePlaybackState(audioHandler);
   audioHandler.transitionLookup = _transitionLookupFor(playlistTransitionsProvider);
 
   final StreamResolver streamResolver = Platform.isWindows
@@ -438,12 +483,13 @@ void main() async {
         Provider<ServerPool>.value(value: serverPool),
         Provider<DownloadSource>.value(value: downloadSource),
         Provider<MixLibrary>.value(value: mixLibrary),
+        Provider<ExternalAudioImporter>.value(value: externalAudioImporter),
         Provider<StreamResolver>.value(value: TimeoutStreamResolver(streamResolver)),
         Provider<CloudSource>.value(value: cloudSource),
         Provider<ArtistPhotoCache>.value(
           value: ArtistPhotoCache(
             search: downloadSource.exploreArtistSearch,
-            isAvailable: () => settingsProvider.hasDownloadServer && authProvider.isReady,
+            isAvailable: () => settingsProvider.hasDownloadServer,
           ),
         ),
         ChangeNotifierProvider.value(value: authProvider),
@@ -457,6 +503,8 @@ void main() async {
         ChangeNotifierProvider.value(value: lanSyncProvider),
         ChangeNotifierProvider.value(value: notificationsProvider),
         ChangeNotifierProvider.value(value: updateGateProvider),
+        ChangeNotifierProvider.value(value: guideController),
+        ChangeNotifierProvider.value(value: skinProvider),
         ChangeNotifierProvider.value(value: audioEffectsService),
         ChangeNotifierProvider.value(value: followedArtistsProvider),
         ChangeNotifierProvider(
@@ -483,8 +531,25 @@ void main() async {
   // condición real (el widget tree y sus Providers ya existen), no un delay
   // arbitrario adivinado. `restorePlaybackState` es idempotente por estado
   // real (ver MusicProvider), así que no depende de correr en un momento exacto.
-  WidgetsBinding.instance.addPostFrameCallback((_) {
+  musicProvider.playingSongIdReader = () => audioHandler.mediaItem.value?.id;
+  Future<void> startSession() async {
+    if (Platform.isAndroid) {
+      // Nunca antes de `runApp` con await: sin Activity el motor descarta esta
+      // llamada sin responder y la app se quedaba para siempre en el icono.
+      unawaited(SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+      ]));
+      unawaited(_requestNotificationPermission());
+    }
+    // Una sola vez, antes de restaurar: así la cola restaurada ya lee las uris
+    // nuevas de las canciones que el ordenamiento mueva a su carpeta.
+    await musicProvider.runInitialLibraryTidy();
     musicProvider.restorePlaybackState(audioHandler);
+    // Audio que otra app abrió o compartió con Heardy (solo Android). Después
+    // del ordenamiento inicial, para no escribir en la biblioteca a la vez.
+    incomingAudioService.start((items) => showIncomingAudioOnNavigator(desktopRootNavigatorKey, items));
+    unawaited(incomingAudioService.pump());
     // Retoma una tanda que quedó a medias porque el proceso murió. La cola
     // vive en SQLite justamente para esto; si está vacía, processQueue sale
     // enseguida sin hacer nada.
@@ -497,6 +562,18 @@ void main() async {
     // encuentra solicitudes de amistad (ver NotificationsProvider). Es también
     // la primera comprobación de versión de la puerta de actualización.
     notificationsProvider.refresh();
+  }
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    // En escritorio la ventana puede empezar oculta en la bandeja: ahí no se
+    // espera a que esté visible.
+    if (Platform.isAndroid) {
+      // Con una ventana, a estas alturas el sistema ya avisó de algún estado.
+      ExitDiagnostics.startedWithoutWindow = WidgetsBinding.instance.lifecycleState == null;
+      RunOnceOnResume(startSession).attach(WidgetsBinding.instance);
+    } else {
+      startSession();
+    }
   });
 }
 
@@ -505,8 +582,8 @@ class HeardyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<SettingsProvider>(
-      builder: (context, settings, _) {
+    return Consumer2<SettingsProvider, SkinProvider>(
+      builder: (context, settings, skins, _) {
         AppTheme.applyPreset(settings.preset);
         AppTheme.applyCustomColors(
           primary: settings.customPrimary,
@@ -517,7 +594,7 @@ class HeardyApp extends StatelessWidget {
           navigatorKey: desktopRootNavigatorKey,
           title: 'Heardy',
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.dark(fontFamily: settings.appFont.family),
+          theme: skinThemeData(skins, originalFont: settings.appFont.family),
           locale: settings.locale,
           localizationsDelegates: const [
             AppLocalizations.delegate,
@@ -530,16 +607,19 @@ class HeardyApp extends StatelessWidget {
           onGenerateRoute: RouteGenerator.generateRoute,
           builder: (context, child) => child == null
               ? const SizedBox.shrink()
-              : _DesktopPlaybackShortcuts(
+              : SkinRepaint(child: _DesktopPlaybackShortcuts(
                   // Por dentro del marco: la barra de título tiene alto fijo y
                   // no es contenido de la app.
-                  child: _DesktopWindowChrome(
-                    // Por encima del Navigator: cubre diálogos y rutas empujadas.
-                    child: UpdateGate(
-                      child: UserTextScale(scale: settings.textScale, child: child),
+                  // El telón cubre también la barra de título, que cambia de color.
+                  child: SkinTransition(
+                    child: _DesktopWindowChrome(
+                      // Por encima del Navigator: cubre diálogos y rutas empujadas.
+                      child: UpdateGate(
+                        child: UserTextScale(scale: settings.textScale, child: GuideOverlay(child: child)),
+                      ),
                     ),
                   ),
-                ),
+                )),
         );
       },
     );
@@ -556,7 +636,7 @@ class RouteGenerator {
       case '/playlist':
         if (args is String) {
           return MaterialPageRoute(
-            builder: (_) => PlaylistDetailScreen(playlistId: args),
+            builder: (_) => PlaylistPage(playlistId: args),
           );
         }
         return _errorRoute('ID de lista inválido');
@@ -661,7 +741,10 @@ class _DesktopWindowChrome extends StatelessWidget {
     final height = (mq.size.height - desktopTitleBarHeight).clamp(0.0, double.infinity);
     return Column(
       children: [
-        const DesktopTitleBar(),
+        SkinSlot(
+          skinned: (context, skin) => skin.desktopTitleBar(context),
+          original: (_) => const DesktopTitleBar(),
+        ),
         Expanded(
           child: MediaQuery(
             data: mq.copyWith(size: Size(mq.size.width, height)),

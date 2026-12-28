@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../widgets/statistics_view.dart';
 import '../l10n/app_localizations.dart';
 import '../services/friendly_error.dart';
+import '../theme/app_colors.dart';
 
 /// Estadísticas de un amigo. La línea que de verdad paga el refactor de F1:
 /// `StatisticsView(data: StatisticsData.fromMap(...), headerLabel: '@usuario')`
@@ -59,7 +60,7 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
         decoration: AppTheme.gradientScaffold(),
         child: SafeArea(
           child: _error != null
-              ? Center(child: Text(_error!, style: const TextStyle(color: Colors.white70)))
+              ? Center(child: Text(_error!, style: TextStyle(color: AppColors.ink70)))
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
@@ -70,13 +71,13 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
                         children: [
                           Icon(
                             _nowPlaying != null ? Icons.graphic_eq_rounded : Icons.music_off_rounded,
-                            color: _nowPlaying != null ? AppTheme.primaryLight : Colors.white38,
+                            color: _nowPlaying != null ? AppTheme.primaryLight : AppColors.ink38,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               _nowPlaying ?? l10n.friendsNoActivity,
-                              style: TextStyle(color: _nowPlaying != null ? Colors.white : Colors.white38),
+                              style: TextStyle(color: _nowPlaying != null ? AppColors.onSurface : AppColors.ink38),
                             ),
                           ),
                         ],

@@ -5,6 +5,7 @@ import '../models/app_notification.dart';
 import '../providers/notifications_provider.dart';
 import '../theme/app_theme.dart';
 import '../l10n/app_localizations.dart';
+import '../theme/app_colors.dart';
 
 /// Ruta empujada, igual que `FriendsScreen` — un mismo motivo: no hay hueco
 /// para una sexta pestaña, y esto necesita bandeja + detalle, no un ícono
@@ -39,7 +40,7 @@ class NotificationsScreen extends StatelessWidget {
                               child: Center(
                                 child: Text(
                                   l10n.notificationsEmpty,
-                                  style: const TextStyle(color: Colors.white54),
+                                  style: TextStyle(color: AppColors.ink54),
                                 ),
                               ),
                             ),
@@ -65,10 +66,49 @@ class NotificationsScreen extends StatelessWidget {
     switch (item.type) {
       case AppNotificationType.friendRequest:
         return _friendRequestTile(l10n, provider, item);
-      case AppNotificationType.appUpdate:
-        // La versión nueva ya no es una fila: bloquea con `UpdateGate`.
-        return const SizedBox.shrink();
+      case AppNotificationType.whatsNew:
+        return _whatsNewTile(l10n, provider, item);
     }
+  }
+
+  Widget _whatsNewTile(
+    AppLocalizations l10n,
+    NotificationsProvider provider,
+    AppNotification item,
+  ) {
+    return Card(
+      color: AppColors.ink(0.06),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.notificationsWhatsNewTitle(item.whatsNewVersion ?? ''),
+              style: TextStyle(color: AppColors.onSurface, fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            // Las notas pueden ser largas: se desplazan dentro de la tarjeta
+            // para que el botón de descartar nunca quede lejos.
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 260),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text(item.body, style: TextStyle(color: AppColors.ink70, height: 1.4)),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: provider.dismissWhatsNew,
+                child: Text(l10n.notificationsWhatsNewDismiss),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _friendRequestTile(
@@ -78,21 +118,21 @@ class NotificationsScreen extends StatelessWidget {
   ) {
     final username = item.friendUsername!;
     return Card(
-      color: Colors.white.withValues(alpha: 0.06),
+      color: AppColors.ink(0.06),
       margin: const EdgeInsets.only(bottom: 12),
       child: ListTile(
         leading: const CircleAvatar(child: Icon(Icons.person_rounded)),
-        title: Text(item.title, style: const TextStyle(color: Colors.white)),
-        subtitle: Text(l10n.notificationsFriendRequestSubtitle, style: const TextStyle(color: Colors.white54)),
+        title: Text(item.title, style: TextStyle(color: AppColors.onSurface)),
+        subtitle: Text(l10n.notificationsFriendRequestSubtitle, style: TextStyle(color: AppColors.ink54)),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              icon: const Icon(Icons.check_rounded, color: Colors.greenAccent),
+              icon: Icon(Icons.check_rounded, color: AppColors.success),
               onPressed: () => provider.respondToFriendRequest(username, accept: true),
             ),
             IconButton(
-              icon: const Icon(Icons.close_rounded, color: Colors.redAccent),
+              icon: Icon(Icons.close_rounded, color: AppColors.danger),
               onPressed: () => provider.respondToFriendRequest(username, accept: false),
             ),
           ],

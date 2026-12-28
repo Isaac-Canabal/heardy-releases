@@ -10,6 +10,7 @@ import '../providers/update_gate_provider.dart';
 import '../services/app_update_source.dart';
 import '../services/desktop_mini_mode_service.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 typedef ExternalLauncher = Future<bool> Function(Uri uri);
 
@@ -133,19 +134,19 @@ class _UpdateRequiredScreenState extends State<UpdateRequiredScreen> {
                       Text(
                         l10n.updateRequiredTitle,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
+                        style: TextStyle(color: AppColors.onSurface, fontSize: 22, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         l10n.updateRequiredBody,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.white70),
+                        style: TextStyle(color: AppColors.ink70),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         l10n.updateRequiredVersions(widget.installedVersion, newVersion),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.white54),
+                        style: TextStyle(color: AppColors.ink54),
                       ),
                       const SizedBox(height: 24),
                       FilledButton(onPressed: _open, child: Text(l10n.updateRequiredAction)),
@@ -154,13 +155,13 @@ class _UpdateRequiredScreenState extends State<UpdateRequiredScreen> {
                         Text(
                           l10n.updateRequiredCouldNotOpen,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white54),
+                          style: TextStyle(color: AppColors.ink54),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           heardyDownloadsUrl,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white),
+                          style: TextStyle(color: AppColors.onSurface),
                         ),
                         TextButton(
                           onPressed: _copy,

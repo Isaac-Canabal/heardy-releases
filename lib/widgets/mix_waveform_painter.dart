@@ -34,17 +34,19 @@ int xToSnappedBar(double x, int totalBars, double width) {
   return bar < 0 ? 0 : (bar > totalBars ? totalBars : bar);
 }
 
-/// Compás de salida al que va un bloque que empezaba en [startOutBar] cuando el
-/// dedo, que lo agarró en [grabX], está en [x]. Sin acotar: lo acota la operación.
-int dragTargetBar({
-  required int startOutBar,
+/// Segundo de salida al que va un bloque que empezaba en [startSec] cuando el
+/// dedo, que lo agarró en [grabX], está en [x]: el arrastre se mueve de segundo
+/// en segundo ([totalSec] es lo que dura toda la línea de tiempo). Sin acotar:
+/// lo acota la operación.
+double dragTargetSeconds({
+  required double startSec,
   required double grabX,
   required double x,
-  required int totalBars,
+  required double totalSec,
   required double width,
 }) {
-  if (totalBars <= 0 || width <= 0 || !x.isFinite || !grabX.isFinite) return startOutBar;
-  return startOutBar + ((x - grabX) / width * totalBars).round();
+  if (totalSec <= 0 || width <= 0 || !x.isFinite || !grabX.isFinite) return startSec;
+  return startSec + ((x - grabX) / width * totalSec).round();
 }
 
 /// Parte de un bloque que se tocó: el cuerpo (mover) o un borde (acortar o alargar).
@@ -53,19 +55,24 @@ enum MixBlockPart { body, start, end }
 /// Ancho en píxeles de la zona de cada borde de un bloque.
 const kMixBlockEdgePx = 12.0;
 
-/// Bloque (el último dibujado gana) y parte que hay bajo [pos] en un carril de
-/// [size]; índice -1 si no hay ninguno. Un bloque demasiado estrecho para tener
-/// dos bordes y cuerpo es todo cuerpo.
-({int index, MixBlockPart part}) hitTestBlock(List<MixEditSegment> segments, int totalBars, Size size, Offset pos) {
-  for (var i = segments.length - 1; i >= 0; i--) {
-    final s = segments[i];
-    if (s.bars <= 0) continue;
-    final r = MixResultLanePainter.segmentRect(s, totalBars, size).inflate(0.5);
-    if (!r.contains(pos)) continue;
-    if (r.width < kMixBlockEdgePx * 3) return (index: i, part: MixBlockPart.body);
-    if (pos.dx < r.left + kMixBlockEdgePx) return (index: i, part: MixBlockPart.start);
-    if (pos.dx > r.right - kMixBlockEdgePx) return (index: i, part: MixBlockPart.end);
-    return (index: i, part: MixBlockPart.body);
+/// Bloque y parte que hay bajo [pos] en un carril de [size]; índice -1 si no hay
+/// ninguno. Las voces se dibujan encima de la música de su canción (en una
+/// barra más baja), así que se prueban primero; dentro de cada grupo gana el
+/// último dibujado. Un bloque demasiado estrecho para tener dos bordes y cuerpo
+/// es todo cuerpo. [barSec] son los segundos por compás (para los bloques corridos en segundos).
+({int index, MixBlockPart part}) hitTestBlock(List<MixEditSegment> segments, int totalBars, Size size, Offset pos,
+    {double barSec = 0}) {
+  for (final voices in const [true, false]) {
+    for (var i = segments.length - 1; i >= 0; i--) {
+      final s = segments[i];
+      if (s.bars <= 0 || (s.layer == MixLayer.vocals) != voices) continue;
+      final r = MixResultLanePainter.segmentRect(s, totalBars, size, barSec: barSec).inflate(0.5);
+      if (!r.contains(pos)) continue;
+      if (r.width < kMixBlockEdgePx * 3) return (index: i, part: MixBlockPart.body);
+      if (pos.dx < r.left + kMixBlockEdgePx) return (index: i, part: MixBlockPart.start);
+      if (pos.dx > r.right - kMixBlockEdgePx) return (index: i, part: MixBlockPart.end);
+      return (index: i, part: MixBlockPart.body);
+    }
   }
   return (index: -1, part: MixBlockPart.body);
 }
@@ -151,7 +158,8 @@ class MixLanePainter extends CustomPainter {
 }
 
 /// Carril del resultado: los tramos del plan sobre la línea de tiempo (la
-/// música arriba y la voz debajo) y, tras un render, la onda real encima.
+/// canción 1 arriba y la 2 debajo; la voz, en una barra más baja dentro de la
+/// fila de su canción) y, tras un render, la onda real encima.
 class MixResultLanePainter extends CustomPainter {
   MixResultLanePainter({
     required this.segments,
@@ -162,6 +170,7 @@ class MixResultLanePainter extends CustomPainter {
     this.rulerColor = Colors.white30,
     this.labels = const [],
     this.playheadBar,
+    this.barSec = 0,
   });
 
   final List<MixEditSegment> segments;
@@ -177,45 +186,68 @@ class MixResultLanePainter extends CustomPainter {
   /// Por dónde va la escucha, en compases (con fracción), o `null`.
   final double? playheadBar;
 
-  /// Rectángulo (en píxeles) de un tramo dentro de un carril de [size].
-  static Rect segmentRect(MixEditSegment s, int totalBars, Size size) {
-    final x0 = barToX(s.outBar.toDouble(), totalBars, size.width), x1 = barToX(s.endBar.toDouble(), totalBars, size.width);
-    final vocal = s.layer == MixLayer.vocals;
+  /// Segundos por compás: sin él los bloques corridos en segundos se dibujan en su compás.
+  final double barSec;
+
+  /// Parte alta de la barra de la voz dentro de la fila de su canción (0 = arriba de la fila).
+  static const voiceTopFraction = 0.4;
+
+  /// Rectángulo (en píxeles) de un tramo dentro de un carril de [size]: la
+  /// canción 1 ('a') ocupa la mitad de arriba y la 2 ('b') la de abajo, sea cual
+  /// sea el rol. La voz solo ocupa la parte baja de la mitad, para que la
+  /// música de la misma canción que suena a la vez siga a la vista y se pueda tocar.
+  static Rect segmentRect(MixEditSegment s, int totalBars, Size size, {double barSec = 0}) {
+    final x0 = barToX(s.startBars(barSec), totalBars, size.width), x1 = barToX(s.endBars(barSec), totalBars, size.width);
     final half = size.height / 2;
-    return Rect.fromLTRB(x0, vocal ? half : 0, math.max(x1, x0 + 1), vocal ? size.height : half).deflate(0.5);
+    final top = s.song == 'b' ? half : 0.0;
+    final vocal = s.layer == MixLayer.vocals;
+    return Rect.fromLTRB(x0, vocal ? top + half * voiceTopFraction : top, math.max(x1, x0 + 1), top + half).deflate(0.5);
+  }
+
+  void _paintLabel(Canvas canvas, Rect r, int i, {required bool centered}) {
+    if (i >= labels.length || r.width <= 34) return;
+    final tp = TextPainter(
+      text: TextSpan(text: labels[i], style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+      maxLines: 1,
+      ellipsis: '\u2026',
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: r.width - 10);
+    tp.paint(canvas, Offset(r.left + 5, r.top + (centered ? (r.height - tp.height) / 2 : 2)));
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    for (var i = 0; i < segments.length; i++) {
-      final s = segments[i];
-      if (s.bars <= 0) continue;
-      final r = segmentRect(s, totalBars, size);
-      final c = mixSongColor(s.song);
-      canvas.drawRect(r, Paint()..color = c.withValues(alpha: i == selectedIndex ? 0.7 : 0.35));
-      if (i < labels.length && r.width > 34) {
-        final tp = TextPainter(
-          text: TextSpan(
-              text: labels[i], style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
-          maxLines: 1,
-          ellipsis: '\u2026',
-          textDirection: TextDirection.ltr,
-        )..layout(maxWidth: r.width - 10);
-        tp.paint(canvas, Offset(r.left + 5, r.top + (r.height - tp.height) / 2));
+    // Primero la música y la mezcla; las voces encima (son las que se tocan primero).
+    for (final voices in const [false, true]) {
+      for (var i = 0; i < segments.length; i++) {
+        final s = segments[i];
+        if (s.bars <= 0 || (s.layer == MixLayer.vocals) != voices) continue;
+        final r = segmentRect(s, totalBars, size, barSec: barSec);
+        final c = mixSongColor(s.song);
+        canvas.drawRect(r, Paint()..color = c.withValues(alpha: i == selectedIndex ? 0.7 : (voices ? 0.6 : 0.35)));
+        if (voices) {
+          // Marca del rol: una línea clara arriba de la barra de la voz.
+          canvas.drawLine(r.topLeft, r.topRight, Paint()
+            ..color = c
+            ..strokeWidth = 2);
+        }
+        _paintLabel(canvas, r, i, centered: voices);
       }
-      if (i == selectedIndex) {
-        canvas.drawRect(r, Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5);
-        // Asas de los bordes: por ahí se acorta o alarga el bloque.
-        if (r.width >= kMixBlockEdgePx * 3) {
-          final grip = Paint()..color = Colors.white;
-          for (final x in [r.left + 2, r.right - 5]) {
-            canvas.drawRRect(
-                RRect.fromRectAndRadius(Rect.fromLTWH(x, r.top + r.height * 0.25, 3, r.height * 0.5), const Radius.circular(2)),
-                grip);
-          }
+    }
+    final sel = selectedIndex;
+    if (sel >= 0 && sel < segments.length && segments[sel].bars > 0) {
+      final r = segmentRect(segments[sel], totalBars, size, barSec: barSec);
+      canvas.drawRect(r, Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5);
+      // Asas de los bordes: por ahí se acorta o alarga el bloque.
+      if (r.width >= kMixBlockEdgePx * 3) {
+        final grip = Paint()..color = Colors.white;
+        for (final x in [r.left + 2, r.right - 5]) {
+          canvas.drawRRect(
+              RRect.fromRectAndRadius(Rect.fromLTWH(x, r.top + r.height * 0.25, 3, r.height * 0.5), const Radius.circular(2)),
+              grip);
         }
       }
     }
@@ -253,7 +285,8 @@ class MixResultLanePainter extends CustomPainter {
       old.cursorBar != cursorBar ||
       old.envelope != envelope ||
       old.labels != labels ||
-      old.playheadBar != playheadBar;
+      old.playheadBar != playheadBar ||
+      old.barSec != barSec;
 }
 
 /// Carril de una canción: toca o arrastra para elegir un rango de compases.
@@ -327,6 +360,7 @@ class MixResultLane extends StatelessWidget {
     this.cursorBar,
     this.envelope = const [],
     this.height = 72,
+    this.barSec = 0,
     this.labels = const [],
   });
 
@@ -339,6 +373,9 @@ class MixResultLane extends StatelessWidget {
   final List<double> envelope;
   final double height;
   final void Function(int bar) onTapBar;
+
+  /// Segundos por compás (para los bloques corridos en segundos).
+  final double barSec;
 
   @override
   Widget build(BuildContext context) {
@@ -360,6 +397,7 @@ class MixResultLane extends StatelessWidget {
                 cursorBar: cursorBar,
                 envelope: envelope,
                 labels: labels,
+                barSec: barSec,
               ),
             ),
           ),

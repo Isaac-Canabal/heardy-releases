@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 import '../services/desktop_title_bar.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 /// Barra de título propia para escritorio: la ventana se abre con
 /// `TitleBarStyle.hidden` (main.dart) y esta barra sustituye a la nativa a
@@ -144,7 +145,7 @@ class _CaptionButtonState extends State<_CaptionButton> {
     if (_isClose) {
       return _pressed ? const Color(0xFFF1707A) : const Color(0xFFC42B1C);
     }
-    return Colors.white.withValues(alpha: _pressed ? 0.06 : 0.1);
+    return AppColors.ink(_pressed ? 0.06 : 0.1);
   }
 
   @override
@@ -170,7 +171,7 @@ class _CaptionButtonState extends State<_CaptionButton> {
             size: const Size(10, 10),
             painter: _CaptionGlyphPainter(
               action: widget.action,
-              color: Colors.white.withValues(alpha: _hovered ? 1 : 0.85),
+              color: AppColors.ink(_hovered ? 1 : 0.85),
             ),
           ),
         ),

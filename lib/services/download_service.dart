@@ -1,18 +1,21 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../models/playlist.dart';
 import '../models/song.dart';
 import 'audio_identity.dart';
+import 'audio_tag_writer.dart';
 import 'cover_art.dart';
 import 'database_helper.dart';
 import 'download_source.dart';
+import 'external_audio_import.dart';
 import 'library_storage.dart';
+import 'library_tidy_service.dart';
 import 'lyrics_service.dart';
-import 'mp4_chunk_offset_fix.dart';
+import 'metadata_service.dart';
 import 'storage_service.dart';
 import 'app_log.dart';
 
@@ -51,20 +54,31 @@ class DownloadService {
   final DatabaseHelper _db;
   final LibraryStorage _libraryStorage;
   final AudioIdentityService _identity;
+  final AudioTagWriter _tags;
   final http.Client Function() _clientFactory;
+  final String? Function()? _playingSongId;
+  late final LibraryTidyService _tidy;
 
   DownloadService({
     required DownloadSource source,
     StorageService? storage,
     DatabaseHelper? db,
     LibraryStorage? libraryStorage,
+    LibraryTidyService? tidyService,
+    String? Function()? playingSongId,
     http.Client Function()? clientFactory,
+    AudioTagWriter tagWriter = const AudioTagWriter(),
   })  : _source = source,
         _storage = storage ?? StorageService(),
         _db = db ?? DatabaseHelper.instance,
         _libraryStorage = libraryStorage ?? defaultLibraryStorage(),
         _identity = AudioIdentityService(),
-        _clientFactory = clientFactory ?? (() => http.Client());
+        _tags = tagWriter,
+        _playingSongId = playingSongId,
+        _clientFactory = clientFactory ?? (() => http.Client()) {
+    _tidy = tidyService ??
+        LibraryTidyService(storage: _libraryStorage, storageService: _storage, db: _db);
+  }
 
   /// Descarga [track] y la incorpora a la biblioteca, dentro de la carpeta de
   /// [playlistId] si se indica (si no, cae en la bandeja como cualquier
@@ -147,7 +161,7 @@ class DownloadService {
       // autodescriptivo en disco: si el usuario lo copia a otro reproductor,
       // o si un día borra la base de datos y reescanea, la metadata
       // sobrevive porque vive en el propio contenedor, no solo en SQLite.
-      await _writeTags(tempFile, title: track.title, artist: track.artist, album: track.album, cover: coverBytes);
+      _tags.write(tempFile, title: track.title, artist: track.artist, album: track.album, cover: coverBytes);
       _throwIfCancelled(isCancelled);
 
       // 4. Carpeta destino.
@@ -206,6 +220,7 @@ class DownloadService {
         }
         if (playlistId != null) {
           await _addToPlaylist(playlistId, existing.id);
+          await _placeInPlaylistFolder(rootUri, existing.id, playlistId);
         }
         if (track.sourceUrl.isNotEmpty) {
           await _db.fillSongSourceUrlIfEmpty(existing.id, track.sourceUrl);
@@ -309,32 +324,32 @@ class DownloadService {
     );
     try {
       await File(sourcePath).copy(tempFile.path);
-      await _writeTags(tempFile, title: title, artist: artist, cover: coverBytes);
+      // Un mix lleva además el marcador de género: así quien reciba este archivo
+      // por la hoja de compartir lo reconoce como mix. `createIfMissing` porque
+      // el .m4a que deja MediaMuxer en Android no trae ningún `ilst`.
+      _tags.write(
+        tempFile,
+        title: title,
+        artist: artist,
+        cover: coverBytes,
+        genre: isMix ? heardyMixerGenreMarker : null,
+        createIfMissing: isMix,
+      );
 
       final folderUri = await _storage.resolvePlaylistFolder(rootUri, playlist.name);
-      final fileName = _fileNameFor(artist, title, 'mix');
-      final newFile = await _libraryStorage.pasteLocalFile(tempFile.path, folderUri, fileName, 'audio/mp4');
-      final newUri = newFile.uri;
-      final stat = await _libraryStorage.stat(newUri, isDir: false);
-      if (stat == null) {
-        throw const DownloadSourceException(
-          DownloadSourceErrorKind.extraction,
-          'El archivo se escribió pero no se pudo leer de vuelta',
-        );
-      }
-      final identity = await _identity.compute(uri: newUri, length: stat.length, ext: 'm4a', debugName: fileName);
+      final pasted = await _pasteAndIdentify(
+        localPath: tempFile.path,
+        folderUri: folderUri,
+        fileName: _fileNameFor(artist, title, 'mix'),
+        mime: 'audio/mp4',
+        ext: 'm4a',
+      );
+      final stat = pasted.stat;
+      final identity = pasted.identity;
+      final newUri = pasted.uri;
 
-      final existing = await _db.getSongByHash(identity.hash);
-      if (existing != null) {
-        try {
-          await _libraryStorage.delete(newUri, isDir: false);
-        } catch (e) {
-          appLog('DownloadService: no se pudo borrar el duplicado (${e.runtimeType})');
-        }
-        await _addToPlaylist(playlistId, existing.id);
-        if (isMix && !existing.isMix) await _db.markSongAsMix(existing.id);
-        return DownloadResult(DownloadOutcome.alreadyInLibrary, existing.copyWith(isMix: existing.isMix || isMix), track);
-      }
+      final existing = await _absorbDuplicate(pasted, rootUri: rootUri, playlistId: playlistId, isMix: isMix);
+      if (existing != null) return DownloadResult(DownloadOutcome.alreadyInLibrary, existing, track);
 
       final artPath = coverBytes == null ? '' : await saveCoverArt(identity.hash, coverBytes);
       final song = Song(
@@ -361,6 +376,166 @@ class DownloadService {
       try {
         if (await tempFile.exists()) await tempFile.delete();
       } catch (_) {}
+    }
+  }
+
+  /// Pega el archivo local [localPath] en [folderUri] y calcula su identidad
+  /// leyéndolo de vuelta, con el mismo código que usa el scanner. Se usa
+  /// SIEMPRE la uri devuelta: ante una colisión de nombre el proveedor de
+  /// documentos renombra por su cuenta.
+  Future<_PastedAudio> _pasteAndIdentify({
+    required String localPath,
+    required String folderUri,
+    required String fileName,
+    required String mime,
+    required String ext,
+  }) async {
+    final newFile = await _libraryStorage.pasteLocalFile(localPath, folderUri, fileName, mime);
+    final stat = await _libraryStorage.stat(newFile.uri, isDir: false);
+    if (stat == null) {
+      throw const DownloadSourceException(
+        DownloadSourceErrorKind.extraction,
+        'El archivo se escribió pero no se pudo leer de vuelta',
+      );
+    }
+    final identity = await _identity.compute(uri: newFile.uri, length: stat.length, ext: ext, debugName: fileName);
+    return _PastedAudio(newFile.uri, newFile.name, stat, identity);
+  }
+
+  /// Si el audio recién pegado ya estaba en la biblioteca (mismo hash), borra la
+  /// copia, lo añade a [playlistId] (colocando su archivo en esa carpeta) y lo
+  /// marca como mix si [isMix]; devuelve la canción existente. Si no estaba,
+  /// devuelve `null` y no toca nada.
+  Future<Song?> _absorbDuplicate(
+    _PastedAudio pasted, {
+    required String rootUri,
+    required String? playlistId,
+    required bool isMix,
+  }) async {
+    final existing = await _db.getSongByHash(pasted.identity.hash);
+    if (existing == null) return null;
+    try {
+      await _libraryStorage.delete(pasted.uri, isDir: false);
+    } catch (e) {
+      appLog('DownloadService: no se pudo borrar el duplicado (${e.runtimeType})');
+    }
+    if (playlistId != null) {
+      await _addToPlaylist(playlistId, existing.id);
+      await _placeInPlaylistFolder(rootUri, existing.id, playlistId);
+    }
+    if (isMix && !existing.isMix) await _db.markSongAsMix(existing.id);
+    return existing.copyWith(isMix: existing.isMix || isMix);
+  }
+
+  /// Importa un archivo de audio que viene de fuera (la hoja de compartir de
+  /// otra persona, otra app, otro dispositivo del usuario) como una canción
+  /// corriente de la biblioteca, dentro de la carpeta de [playlistId] o, sin
+  /// ella, en la raíz (la bandeja).
+  ///
+  /// [sourcePath] es un archivo LOCAL que sigue siendo de quien llama (este
+  /// método no lo borra): una copia a caché de un `content://`, o el archivo
+  /// elegido en el selector. [originalName] es el nombre que el usuario ve
+  /// (la ruta temporal puede no tener extensión); sin él se usa la ruta.
+  ///
+  /// Nada de lo que viene de fuera se da por bueno: antes de parsear
+  /// etiquetas se comprueba tamaño (máximo [maxBytes]), extensión y contenido,
+  /// y el nombre con el que se escribe sale de las etiquetas o del nombre
+  /// original pasado por [safeAudioFileName]. No lanza: todo termina en un
+  /// [ExternalImportStatus]. Si el archivo trae el marcador de Heardy Mixer la
+  /// fila queda con `isMix`; si el audio ya estaba (mismo hash) no se
+  /// duplican bytes.
+  Future<ExternalImportResult> importExternalAudio({
+    required String sourcePath,
+    String? playlistId,
+    String? originalName,
+    int maxBytes = maxExternalAudioBytes,
+  }) async {
+    final probe = probeExternalAudio(sourcePath, originalName: originalName, maxBytes: maxBytes);
+    final failure = probe.failure;
+    if (failure != null) return ExternalImportResult(failure);
+
+    String? pastedUri;
+    var registered = false;
+    try {
+      final rootUri = await _storage.getLibraryRootUri();
+      if (rootUri == null || !await _storage.hasValidPermission(rootUri)) {
+        return const ExternalImportResult(ExternalImportStatus.libraryNotConfigured);
+      }
+      Playlist? playlist;
+      if (playlistId != null) {
+        playlist = await _db.getPlaylistById(playlistId);
+        if (playlist == null) return const ExternalImportResult(ExternalImportStatus.playlistMissing);
+      }
+      final folderUri = playlist == null ? rootUri : await _storage.resolvePlaylistFolder(rootUri, playlist.name);
+
+      final pasted = await _pasteAndIdentify(
+        localPath: sourcePath,
+        folderUri: folderUri,
+        fileName: probe.fileName,
+        mime: probe.mime,
+        ext: probe.ext,
+      );
+      pastedUri = pasted.uri;
+
+      final existing = await _absorbDuplicate(pasted, rootUri: rootUri, playlistId: playlistId, isMix: probe.isMix);
+      if (existing != null) {
+        registered = true;
+        return ExternalImportResult(ExternalImportStatus.alreadyInLibrary, song: existing, isMix: existing.isMix);
+      }
+
+      final meta = await MetadataService(storage: _libraryStorage).extract(
+        uri: pasted.uri,
+        fileName: pasted.name,
+        songId: pasted.identity.hash,
+        folderAlbum: playlist?.name,
+      );
+      final song = Song(
+        id: pasted.identity.hash,
+        title: meta.title,
+        artist: meta.artist,
+        duration: meta.durationSeconds,
+        filePath: '',
+        artPath: meta.artPath,
+        format: probe.ext,
+        downloadDate: DateTime.now(),
+        uri: pasted.uri,
+        fileHash: pasted.identity.hash,
+        hashKind: pasted.identity.kind,
+        fileSize: pasted.stat.length,
+        modifiedAt: pasted.stat.lastModified,
+        album: meta.album,
+        isMix: probe.isMix,
+      );
+      await _db.insertSong(song);
+      registered = true;
+      if (playlistId != null) await _addToPlaylist(playlistId, song.id);
+      return ExternalImportResult(ExternalImportStatus.imported, song: song, isMix: probe.isMix);
+    } catch (e) {
+      appLog('DownloadService: no se pudo importar un archivo externo (${e.runtimeType})');
+      if (pastedUri != null && !registered) {
+        try {
+          await _libraryStorage.delete(pastedUri, isDir: false);
+        } catch (_) {}
+      }
+      return const ExternalImportResult(ExternalImportStatus.failed);
+    }
+  }
+
+  /// El audio ya estaba en la biblioteca (quizá suelto en la raíz o en otra
+  /// carpeta): al asignarlo a [playlistId] su archivo único acaba en la carpeta
+  /// de esa playlist, salvo que ya esté en la de alguna de sus playlists o
+  /// suene ahora mismo. Nunca falla la descarga por esto.
+  Future<void> _placeInPlaylistFolder(String rootUri, String songId, String playlistId) async {
+    try {
+      final playing = _playingSongId?.call();
+      await _tidy.tidy(
+        rootUri: rootUri,
+        onlySongIds: {songId},
+        preferredHome: {songId: playlistId},
+        protectedSongIds: playing == null ? const {} : {playing},
+      );
+    } catch (e) {
+      appLog('DownloadService: no se pudo ordenar la canción existente: $e');
     }
   }
 
@@ -392,39 +567,6 @@ class DownloadService {
   Future<bool> _hasArtwork(Song song) async =>
       song.artPath.isNotEmpty && await File(song.artPath).exists();
 
-  Future<void> _writeTags(
-    File file, {
-    required String title,
-    required String artist,
-    String? album,
-    Uint8List? cover,
-  }) async {
-    try {
-      // `audio_metadata_reader` reescribe moov/ilst sin recalcular stco, así
-      // que hay que guardar el archivo tal cual antes de tocarlo para poder
-      // calcular cuánto se desplazó mdat después — ver mp4_chunk_offset_fix.dart.
-      final originalBytes = file.readAsBytesSync();
-
-      updateMetadata(file, (metadata) {
-        metadata.setTitle(title);
-        metadata.setArtist(artist);
-        if (album != null) metadata.setAlbum(album);
-        if (cover != null) {
-          metadata.setPictures([
-            Picture(cover, mimeForImage(cover), PictureType.coverFront),
-          ]);
-        }
-      });
-
-      repairMp4ChunkOffsetsAfterTagWrite(file, originalBytes);
-    } catch (e) {
-      // No fatal: la metadata sigue viviendo en la fila de `songs`. Solo se
-      // pierde la propiedad de que el archivo se describa a sí mismo.
-      appLog('DownloadService: no se pudieron escribir tags en ${file.path}: $e');
-    }
-  }
-
-
   /// "Artista - Título.m4a", legible desde un explorador de archivos, porque
   /// estos archivos son del usuario y va a verlos.
   String _fileNameFor(String rawArtist, String rawTitle, String fallbackId) {
@@ -451,4 +593,12 @@ class DownloadService {
     final safe = id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
     return safe.isEmpty ? 'pista' : safe;
   }
+}
+
+class _PastedAudio {
+  const _PastedAudio(this.uri, this.name, this.stat, this.identity);
+  final String uri;
+  final String name;
+  final LibraryEntry stat;
+  final AudioIdentity identity;
 }

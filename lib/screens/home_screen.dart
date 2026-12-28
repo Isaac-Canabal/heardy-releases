@@ -5,22 +5,19 @@ import '../providers/music_provider.dart';
 import '../providers/notifications_provider.dart';
 import '../models/playlist.dart';
 import '../services/database_helper.dart';
-import '../services/audio_player_handler.dart';
-import '../services/friendly_error.dart';
 import '../services/playlist_filter_logic.dart';
-import '../services/stream_resolver.dart';
 import '../theme/app_theme.dart';
-import '../widgets/desktop_shell_scope.dart';
-import '../widgets/username_claim_sheet.dart';
 import '../l10n/app_localizations.dart';
 import '../widgets/max_width_center.dart';
 import '../widgets/playlist_cover.dart';
-import '../widgets/playlist_kind_picker.dart';
-import 'friends_screen.dart';
 import 'history_screen.dart';
 import 'notifications_screen.dart';
-import 'online_playlist_detail_screen.dart';
 import 'smart_lists_screen.dart';
+import '../models/guide.dart';
+import '../widgets/guide_target.dart';
+import '../theme/app_colors.dart';
+import '../widgets/listening_today_link.dart';
+import '../widgets/playlist_actions.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -46,6 +43,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final l10n = AppLocalizations.of(context)!;
     final musicProvider = Provider.of<MusicProvider>(context);
     final playlists = filterHomePlaylists(musicProvider.playlists, _kindFilter, _query);
+    if (musicProvider.pendingTidyNotice != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final moved = context.read<MusicProvider>().takeTidyNotice();
+        if (moved == null) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.libraryTidySummarySnack(moved))),
+        );
+      });
+    }
 
     return SafeArea(
       child: Column(
@@ -61,13 +68,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       Text(
                         l10n.homeTitle,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 28,
+                        style: TextStyle(
+                          color: AppColors.onSurface,
+                          fontFamily: AppTheme.displayFont, fontSize: 28,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.5,
                         ),
                       ),
+                      const ListeningTodayLink(),
                     ],
                   ),
                 ),
@@ -82,10 +90,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                _CircleIconButton(
+                GuideTarget(GuideTargetId.friends, child: _CircleIconButton(
                   icon: Icons.people_alt_rounded,
-                  onTap: () => _openFriends(context),
-                ),
+                  onTap: () => openFriends(context),
+                )),
                 const SizedBox(width: 10),
                 _CircleIconButton(
                   icon: Icons.history_rounded,
@@ -94,12 +102,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                _CircleIconButton(
+                GuideTarget(GuideTargetId.smartLists, child: _CircleIconButton(
                   icon: Icons.auto_awesome_rounded,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const SmartListsScreen()),
                   ),
-                ),
+                )),
               ],
             ),
           ),
@@ -108,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: TextField(
               controller: _searchController,
               onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
-              style: const TextStyle(color: Colors.white),
+              style: TextStyle(color: AppColors.onSurface),
               decoration: InputDecoration(
                 hintText: l10n.homeSearchHint,
                 prefixIcon: Icon(
@@ -122,13 +130,16 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildFilterRow(l10n),
           Expanded(
             child: playlists.isEmpty
-                ? (musicProvider.playlists.isEmpty ? _buildEmptyState() : _buildNoMatchesState())
+                ? (musicProvider.playlists.isEmpty
+                    ? GuideTarget(GuideTargetId.playlistList, child: _buildEmptyState())
+                    : _buildNoMatchesState())
 
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(kScreenGutter, 8, kScreenGutter, 90),
                     itemCount: playlists.length,
                     itemBuilder: (context, index) {
-                      return _PlaylistCard(playlist: playlists[index]);
+                      final card = _PlaylistCard(playlist: playlists[index]);
+                      return index == 0 ? GuideTarget(GuideTargetId.playlistList, child: card) : card;
                     },
                   ),
           ),
@@ -159,10 +170,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       selected: _kindFilter == entry.key,
                       showCheckmark: false,
                       selectedColor: AppTheme.primary,
-                      backgroundColor: Colors.white.withValues(alpha: 0.06),
+                      backgroundColor: AppColors.ink(0.06),
                       side: BorderSide.none,
                       labelStyle: TextStyle(
-                        color: Colors.white.withValues(alpha: _kindFilter == entry.key ? 1 : 0.7),
+                        color: _kindFilter == entry.key ? AppColors.onPrimary : AppColors.ink(0.7),
                         fontWeight: FontWeight.w600,
                         fontSize: 13,
                       ),
@@ -174,29 +185,15 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          IconButton(
+          GuideTarget(GuideTargetId.newPlaylist, child: IconButton(
             key: const Key('home_new_playlist'),
             tooltip: l10n.homeNewPlaylistTitle,
             icon: Icon(Icons.add_rounded, color: AppTheme.primaryLight),
-            onPressed: _createPlaylist,
-          ),
+            onPressed: () => createPlaylistFlow(context),
+          )),
         ],
       ),
     );
-  }
-
-  Future<void> _createPlaylist() async {
-    final provider = context.read<MusicProvider>();
-    final result = await showCreatePlaylistDialog(context, streamingAvailable: streamingSupported);
-    if (result == null || !mounted) return;
-    try {
-      await provider.createPlaylist(result.name, kind: result.kind);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(localizedErrorReport(AppLocalizations.of(context)!, e))),
-      );
-    }
   }
 
   Widget _buildNoMatchesState() {
@@ -207,7 +204,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Text(
           l10n.homeFilterNoMatches,
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 14),
+          style: TextStyle(color: AppColors.ink(0.45), fontSize: 14),
         ),
       ),
     );
@@ -224,13 +221,13 @@ class _HomeScreenState extends State<HomeScreen> {
             Icon(
               Icons.library_music_outlined,
               size: 72,
-              color: Colors.white.withValues(alpha: 0.15),
+              color: AppColors.ink(0.15),
             ),
             const SizedBox(height: 16),
             Text(
               l10n.homeEmptyTitle,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
               ),
@@ -240,7 +237,7 @@ class _HomeScreenState extends State<HomeScreen> {
               l10n.homeEmptyBody,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.45),
+                color: AppColors.ink(0.45),
                 fontSize: 14,
               ),
             ),
@@ -248,14 +245,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
-  }
-
-  /// E-5 de la Etapa 16: abrir Amigos es uno de los dos únicos sitios donde
-  /// se pide el nombre de usuario (el otro es compartir estadísticas).
-  Future<void> _openFriends(BuildContext context) async {
-    final username = await ensureUsername(context);
-    if (username == null || !context.mounted) return;
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FriendsScreen()));
   }
 }
 
@@ -275,7 +264,7 @@ class _CircleIconButton extends StatelessWidget {
         customBorder: const CircleBorder(),
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Icon(icon, color: Colors.white, size: 22),
+          child: Icon(icon, color: AppColors.onPrimary, size: 22),
         ),
       ),
     );
@@ -290,9 +279,6 @@ class _PlaylistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final audioHandler = Provider.of<AudioPlayerHandler>(context, listen: false);
-    final musicProvider = Provider.of<MusicProvider>(context, listen: false);
-
     return FutureBuilder<
         ({int songCount, int totalSeconds, String? coverArtPath, String? thumbnailUrl})>(
       future: DatabaseHelper.instance.getPlaylistSummary(playlist.id),
@@ -328,8 +314,8 @@ class _PlaylistCard extends StatelessWidget {
                             playlist.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: AppColors.onSurface,
                               fontWeight: FontWeight.w700,
                               fontSize: 16,
                             ),
@@ -347,7 +333,7 @@ class _PlaylistCard extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.45),
+                                    color: AppColors.ink(0.45),
                                     fontSize: 12,
                                   ),
                                 ),
@@ -366,21 +352,13 @@ class _PlaylistCard extends StatelessWidget {
                           child: InkWell(
                             customBorder: const CircleBorder(),
                             onTap: () {
-                              if (playlist.isOnline) {
-                                playOnlinePlaylistWithFeedback(context, playlist.id);
-                                return;
-                              }
-                              DesktopShellScope.maybeOf(context)?.openNowPlaying();
-                              musicProvider.playPlaylistFromStart(
-                                playlist.id,
-                                audioHandler,
-                              );
+                              playWholePlaylist(context, playlist);
                             },
-                            child: const Padding(
+                            child: Padding(
                               padding: EdgeInsets.all(10),
                               child: Icon(
                                 Icons.play_arrow_rounded,
-                                color: Colors.white,
+                                color: AppColors.onPrimary,
                                 size: 24,
                               ),
                             ),
@@ -390,59 +368,24 @@ class _PlaylistCard extends StatelessWidget {
                     PopupMenuButton<String>(
                       icon: Icon(
                         Icons.more_vert_rounded,
-                        color: Colors.white.withValues(alpha: 0.45),
+                        color: AppColors.ink(0.45),
                       ),
                       color: AppTheme.surface,
                       onSelected: (value) async {
                         if (value == 'rename') {
-                          _renamePlaylist(context, playlist);
+                          showRenamePlaylist(context, playlist);
                         } else if (value == 'delete') {
-                          final confirm = await showDialog<bool>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              backgroundColor: AppTheme.surface,
-                              title: Text(l10n.homeDeleteListTitle, style: const TextStyle(color: Colors.white)),
-                              content: Text(
-                                playlist.isOnline
-                                    ? l10n.onlinePlaylistDeleteBody(playlist.name)
-                                    : l10n.homeDeleteListBody(playlist.name),
-                                style: const TextStyle(color: Colors.white70),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx, false),
-                                  child: Text(l10n.commonCancel),
-                                ),
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx, true),
-                                  child: Text(
-                                    l10n.commonDelete,
-                                    style: const TextStyle(color: Colors.redAccent),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (confirm == true) {
-                            await musicProvider.deletePlaylist(playlist.id);
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(l10n.homeDeletedSnack(playlist.name)),
-                                ),
-                              );
-                            }
-                          }
+                          await confirmDeletePlaylist(context, playlist);
                         }
                       },
                       itemBuilder: (_) => [
                         PopupMenuItem(
                           value: 'rename',
-                          child: Text(l10n.commonRename, style: const TextStyle(color: Colors.white)),
+                          child: Text(l10n.commonRename, style: TextStyle(color: AppColors.onSurface)),
                         ),
                         PopupMenuItem(
                           value: 'delete',
-                          child: Text(l10n.commonDelete, style: const TextStyle(color: Colors.redAccent)),
+                          child: Text(l10n.commonDelete, style: TextStyle(color: AppColors.danger)),
                         ),
                       ],
                     ),
@@ -453,39 +396,6 @@ class _PlaylistCard extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-
-  void _renamePlaylist(BuildContext context, Playlist playlist) {
-    final l10n = AppLocalizations.of(context)!;
-    final controller = TextEditingController(text: playlist.name);
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.surface,
-        title: Text(l10n.commonRename, style: const TextStyle(color: Colors.white)),
-        content: TextField(
-          controller: controller,
-          style: const TextStyle(color: Colors.white),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(l10n.commonCancel),
-          ),
-          TextButton(
-            onPressed: () {
-              final name = controller.text.trim();
-              if (name.isNotEmpty) {
-                Provider.of<MusicProvider>(context, listen: false)
-                    .renamePlaylist(playlist.id, name);
-              }
-              Navigator.pop(ctx);
-            },
-            child: Text(l10n.commonSave),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 /// "1234 5678": el código se lee mejor en dos grupos.
 String formatSas(String sas) => sas.length == 8 ? '${sas.substring(0, 4)} ${sas.substring(4)}' : sas;
@@ -46,7 +47,7 @@ class LanPairingDialog extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             l10n.lanSyncSasFingerprint(fingerprint),
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
+            style: TextStyle(color: AppColors.ink(0.6), fontSize: 12),
             textAlign: TextAlign.center,
           ),
           if (replacesTrustedKey) ...[
@@ -54,7 +55,7 @@ class LanPairingDialog extends StatelessWidget {
             Text(
               l10n.lanSyncKeyReplacedWarning,
               key: const Key('lanSyncKeyReplaced'),
-              style: const TextStyle(color: Colors.orangeAccent),
+              style: TextStyle(color: AppColors.warning),
               textAlign: TextAlign.center,
             ),
           ],

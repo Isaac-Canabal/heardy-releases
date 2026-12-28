@@ -48,6 +48,9 @@ class ExploreProvider extends ChangeNotifier {
   /// País con el que se pidió cada estantería regional, para saber cuáles
   /// quedaron viejas al cambiarlo.
   final Map<ExploreShelfId, String?> _countryUsed = {};
+  /// Las que acabaron en 401 la última vez. Aparte del estado para que recargar
+  /// no apague [loginRequired] y el aviso parpadee a esqueletos.
+  final Set<ExploreShelfId> _unauthorized = {};
   final Map<ExploreShelfId, int> _generation = {for (final id in ExploreShelfId.values) id: 0};
   bool _disposed = false;
   DateTime? _lastNetworkRefresh;
@@ -101,6 +104,10 @@ class ExploreProvider extends ChangeNotifier {
   }
 
   bool get hasNetworkError => _visibleNetworkShelves.any((id) => _states[id]!.hasError);
+
+  /// El servidor respondió 401 a alguna estantería visible: es uno anterior,
+  /// que exige cuenta para Explorar. No mira la sesión; eso es de la pantalla.
+  bool get loginRequired => _visibleNetworkShelves.any(_unauthorized.contains);
 
   ShelfState<T> _typed<T>(ExploreShelfId id) {
     final s = _states[id]!;
@@ -299,9 +306,17 @@ class ExploreProvider extends ChangeNotifier {
     try {
       final data = await fetch();
       if (generation != _generation[id]) return;
+      _unauthorized.remove(id);
       _set(id, ShelfState<T>.data(data));
     } catch (e) {
       if (generation != _generation[id]) return;
+      if (e is DownloadSourceException && e.kind == DownloadSourceErrorKind.unauthorized) {
+        _unauthorized.add(id);
+        // Al iniciar sesión, [refreshIfStale] tiene que volver a pedirlas todas.
+        _lastNetworkRefresh = null;
+      } else {
+        _unauthorized.remove(id);
+      }
       _set(id, ShelfState<T>.error(e, previous));
     }
   }

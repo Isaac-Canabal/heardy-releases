@@ -18,6 +18,9 @@ import 'marquee_title.dart';
 import 'overlap_cover_stack.dart';
 import 'playback_options_sheet.dart';
 import 'desktop_playback_bar.dart' show DesktopVolumeControl;
+import '../models/guide.dart';
+import 'guide_target.dart';
+import '../theme/app_colors.dart';
 
 PlaybackControlColors _controlColors(BuildContext context) =>
     resolvePlaybackControlColors(
@@ -31,7 +34,7 @@ Color _titleColor(BuildContext context) => resolveAreaColor(
       context.select<SettingsProvider, Color?>(
         (s) => s.areaColor(ColorArea.nowPlayingTitle),
       ),
-      Colors.white,
+      AppColors.onSurface,
     );
 
 NowPlayingTitleAlign _titleAlign(BuildContext context) => context.select<SettingsProvider, NowPlayingTitleAlign>(
@@ -183,7 +186,7 @@ class _DesktopNowPlayingPanelState extends State<DesktopNowPlayingPanel> {
                   child: Center(
                     child: Text(
                       l10n.nowPlayingNoMusic,
-                      style: const TextStyle(color: Colors.white54),
+                      style: TextStyle(color: AppColors.ink54),
                     ),
                   ),
                 ),
@@ -256,7 +259,7 @@ class _DesktopNowPlayingPanelState extends State<DesktopNowPlayingPanel> {
                         _Controls(audioHandler: audioHandler),
                         const SizedBox(height: 6),
                         _tabs(context),
-                        const Divider(color: Colors.white12, height: 1),
+                        Divider(color: AppColors.divider, height: 1),
                         Expanded(
                           child: IndexedStack(
                             index: _tab,
@@ -306,7 +309,7 @@ class _DesktopNowPlayingPanelState extends State<DesktopNowPlayingPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _header(context, audioHandler, item),
-        const Divider(color: Colors.white12, height: 1),
+        Divider(color: AppColors.divider, height: 1),
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -325,7 +328,7 @@ class _DesktopNowPlayingPanelState extends State<DesktopNowPlayingPanel> {
                   onToggleCinemaMode: widget.onToggleCinemaMode,
                 ),
               ),
-              const VerticalDivider(color: Colors.white12, width: 1),
+              VerticalDivider(color: AppColors.divider, width: 1),
               if (widget.cinemaMode)
                 Expanded(flex: 2, child: _buildCinemaSide(item))
               else
@@ -397,7 +400,7 @@ class _DesktopNowPlayingPanelState extends State<DesktopNowPlayingPanel> {
                         const SizedBox(height: 4),
                         const Center(child: DesktopVolumeControl()),
                         const SizedBox(height: 12),
-                        const Divider(color: Colors.white12, height: 1),
+                        Divider(color: AppColors.divider, height: 1),
                         Expanded(
                           child: QueueBottomSheet(
                             key: const ValueKey('desktop-queue-expanded'),
@@ -461,8 +464,8 @@ class _DesktopNowPlayingPanelState extends State<DesktopNowPlayingPanel> {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.center,
-      style: const TextStyle(
-        color: Colors.white70,
+      style: TextStyle(
+        color: AppColors.ink70,
         fontSize: 12,
         letterSpacing: 1.0,
       ),
@@ -477,7 +480,7 @@ class _DesktopNowPlayingPanelState extends State<DesktopNowPlayingPanel> {
               panelOnLeft
                   ? Icons.keyboard_double_arrow_left_rounded
                   : Icons.keyboard_double_arrow_right_rounded,
-              color: Colors.white70,
+              color: AppColors.ink70,
             ),
             onPressed: widget.onClose,
           ),
@@ -502,7 +505,7 @@ class _DesktopNowPlayingPanelState extends State<DesktopNowPlayingPanel> {
                   : l10n.repeatCountTitle,
               icon: Icon(
                 Icons.repeat_one,
-                color: remaining > 0 ? _controlColors(context).accent : Colors.white70,
+                color: remaining > 0 ? _controlColors(context).accent : AppColors.ink70,
               ),
               onPressed: () => showRepeatCountSheet(context, audioHandler),
             ),
@@ -516,7 +519,7 @@ class _DesktopNowPlayingPanelState extends State<DesktopNowPlayingPanel> {
                 tooltip: l10n.playbackSpeedTitle,
                 icon: Icon(
                   Icons.speed,
-                  color: changed ? _controlColors(context).accent : Colors.white70,
+                  color: changed ? _controlColors(context).accent : AppColors.ink70,
                 ),
                 onPressed: () => showPlaybackSpeedSheet(context, audioHandler),
               );
@@ -533,7 +536,7 @@ class _DesktopNowPlayingPanelState extends State<DesktopNowPlayingPanel> {
                   tooltip: l10n.nowPlayingSleepTimerTitle,
                   icon: Icon(
                     active ? Icons.bedtime : Icons.bedtime_outlined,
-                    color: active ? _controlColors(context).accent : Colors.white70,
+                    color: active ? _controlColors(context).accent : AppColors.ink70,
                   ),
                   onPressed: () => active
                       ? audioHandler.cancelSleepTimer()
@@ -551,22 +554,22 @@ class _DesktopNowPlayingPanelState extends State<DesktopNowPlayingPanel> {
     final l10n = AppLocalizations.of(context)!;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: SegmentedButton<int>(
+      child: GuideTarget(GuideTargetId.lyrics, child: SegmentedButton<int>(
         showSelectedIcon: false,
         style: ButtonStyle(
           visualDensity: VisualDensity.compact,
           side: WidgetStatePropertyAll(
-            BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+            BorderSide(color: AppColors.ink(0.12)),
           ),
           backgroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
-                ? Colors.white.withValues(alpha: 0.12)
+                ? AppColors.ink(0.12)
                 : Colors.transparent,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
-                ? Colors.white
-                : Colors.white60,
+                ? AppColors.onSurface
+                : AppColors.ink60,
           ),
         ),
         segments: [
@@ -583,7 +586,7 @@ class _DesktopNowPlayingPanelState extends State<DesktopNowPlayingPanel> {
         ],
         selected: {_tab},
         onSelectionChanged: (s) => setState(() => _tab = s.first),
-      ),
+      )),
     );
   }
 }
@@ -601,7 +604,7 @@ class _Frame extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [color.withValues(alpha: 0.4), const Color(0xFF0D0D0D)],
+          colors: [AppColors.artTint(color), AppColors.artBase],
           stops: const [0.0, 0.85],
         ),
       ),
@@ -638,7 +641,7 @@ class _Controls extends StatelessWidget {
               icon: Icon(
                 Icons.shuffle_rounded,
                 size: 22,
-                color: shuffle ? active : Colors.white60,
+                color: shuffle ? active : AppColors.ink60,
               ),
               onPressed: () => audioHandler.setShuffleMode(
                 shuffle
@@ -686,7 +689,7 @@ class _Controls extends StatelessWidget {
                     ? Icons.repeat_one_rounded
                     : Icons.repeat_rounded,
                 size: 22,
-                color: repeatOn ? active : Colors.white60,
+                color: repeatOn ? active : AppColors.ink60,
               ),
               onPressed: () => audioHandler.setRepeatMode(switch (repeat) {
                 AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
@@ -768,7 +771,7 @@ class _SpinningDiscState extends State<_SpinningDisc>
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.45),
+                color: AppColors.shadow.withValues(alpha: 0.45),
                 blurRadius: 32,
                 spreadRadius: 2,
               ),

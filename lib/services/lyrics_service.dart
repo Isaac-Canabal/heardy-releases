@@ -78,6 +78,16 @@ Map<String, dynamic>? pickNeteaseCandidate(
   return best;
 }
 
+final _invalidFileNameChars = RegExp(r'[<>:"/\\|?*\x00-\x1f]');
+
+/// Nombre del archivo de caché de una letra. Los ids como `mix:<uuid>` o
+/// `yt:<videoId>` llevan caracteres que Windows no admite en un nombre de
+/// archivo; los ids de siempre (hashes, uuids) quedan con el mismo nombre.
+String lyricsCacheFileName(String songId) {
+  final safe = songId.replaceAll(_invalidFileNameChars, '_');
+  return '${safe.isEmpty ? '_' : safe}.lrc';
+}
+
 class LyricsService {
   static final LyricsService instance = LyricsService._init();
   LyricsService._init();
@@ -88,7 +98,7 @@ class LyricsService {
     if (!await lyricsDir.exists()) {
       await lyricsDir.create(recursive: true);
     }
-    return '${lyricsDir.path}/$songId.lrc';
+    return '${lyricsDir.path}/${lyricsCacheFileName(songId)}';
   }
 
   /// Limpia título/artista para que las distintas fuentes los reconozcan

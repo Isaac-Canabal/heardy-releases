@@ -4,6 +4,7 @@ import '../l10n/app_localizations.dart';
 import '../services/match_scoring.dart';
 import '../services/spotify_match.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 /// Lo que el usuario decidió en la hoja: otro candidato (o el actual, para
 /// confirmarlo) o descartar la pista. `null` en la hoja = cerró sin decidir.
@@ -71,16 +72,16 @@ class MatchAlternativesSheet extends StatelessWidget {
           shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
           children: [
-            Text(l10n.matchSheetTitle, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+            Text(l10n.matchSheetTitle, style: TextStyle(color: AppColors.onSurface, fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 2),
             Text(
               title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
+              style: TextStyle(color: AppColors.ink(0.7), fontSize: 13),
             ),
             if (subtitle != null)
-              Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 12)),
+              Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.ink(0.45), fontSize: 12)),
             const SizedBox(height: 12),
             if (current != null) ...[
               _SectionLabel(l10n.matchSheetCurrent),
@@ -90,7 +91,7 @@ class MatchAlternativesSheet extends StatelessWidget {
             if (alternatives.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(l10n.matchSheetNoAlternatives, style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 13)),
+                child: Text(l10n.matchSheetNoAlternatives, style: TextStyle(color: AppColors.ink(0.5), fontSize: 13)),
               ),
             for (var i = 0; i < alternatives.length; i++)
               _CandidateTile(candidate: alternatives[i], keyName: 'match_alternative_$i'),
@@ -99,8 +100,8 @@ class MatchAlternativesSheet extends StatelessWidget {
               TextButton.icon(
                 key: const Key('match_discard'),
                 onPressed: () => Navigator.pop(context, const MatchSheetResult.discard()),
-                icon: const Icon(Icons.block_rounded, color: Colors.redAccent, size: 18),
-                label: Text(discardLabel ?? l10n.matchSheetDiscard, style: const TextStyle(color: Colors.redAccent)),
+                icon: Icon(Icons.block_rounded, color: AppColors.danger, size: 18),
+                label: Text(discardLabel ?? l10n.matchSheetDiscard, style: TextStyle(color: AppColors.danger)),
               ),
             ],
           ],
@@ -117,7 +118,7 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 6, bottom: 2),
-        child: Text(text, style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11, fontWeight: FontWeight.w700)),
+        child: Text(text, style: TextStyle(color: AppColors.ink(0.45), fontSize: 11, fontWeight: FontWeight.w700)),
       );
 }
 
@@ -131,13 +132,13 @@ class _CandidateTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final doubtful = candidate.level != MatchLevel.acceptable;
-    final color = doubtful ? Colors.orangeAccent : Colors.greenAccent;
+    final color = doubtful ? AppColors.warning : AppColors.success;
     return ListTile(
       key: Key(keyName),
       contentPadding: EdgeInsets.zero,
       dense: true,
       leading: Icon(doubtful ? Icons.help_outline_rounded : Icons.check_circle_rounded, color: color, size: 20),
-      title: Text(candidate.track.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 14)),
+      title: Text(candidate.track.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.onSurface, fontSize: 14)),
       subtitle: Text(
         l10n.matchCandidateInfo(
           candidate.track.artist,

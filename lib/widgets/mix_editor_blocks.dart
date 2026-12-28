@@ -13,6 +13,7 @@ import '../services/mix/mix_types.dart';
 import '../services/mix/mixer_labels.dart';
 import '../services/mix/mixer_logic.dart' show mixMediaItem;
 import 'mix_waveform_painter.dart';
+import '../theme/app_colors.dart';
 
 /// Texto corto de un bloque, para dibujarlo dentro ("Voz · Thunder").
 String mixBlockLabel(AppLocalizations l10n, MixEditSegment s, Map<String, String> titles) {
@@ -34,9 +35,11 @@ String mixBlockSentence(AppLocalizations l10n, MixEditSegment s, Map<String, Str
   };
 }
 
-/// "Empieza en 0:16 · dura 0:19".
-String mixBlockWhen(AppLocalizations l10n, MixEditSegment s, double tempoBpm) =>
-    l10n.editorBlockWhen(barTime(s.outBar, tempoBpm), clockText(s.bars * barSeconds(tempoBpm)));
+/// "Empieza en 0:16 · dura 0:19" (con décimas, "0:16.4", cuando no cae en un segundo exacto).
+String mixBlockWhen(AppLocalizations l10n, MixEditSegment s, double tempoBpm) {
+  final barSec = barSeconds(tempoBpm);
+  return l10n.editorBlockWhen(preciseClockText(s.outBar * barSec + s.outOffsetSec), preciseClockText(s.bars * barSec));
+}
 
 /// Estado de la escucha: qué suena, por dónde va y si está sonando.
 class MixPreviewTick {
@@ -118,7 +121,7 @@ class MixFragmentDrag {
   final int fromBar, bars;
 }
 
-/// De quién es cada color y qué fila es la voz, con palabras.
+/// De quién es cada color y qué fila es de cada canción, con palabras.
 class MixEditorLegend extends StatelessWidget {
   const MixEditorLegend({super.key, required this.titles});
   final Map<String, String> titles;
@@ -136,10 +139,12 @@ class MixEditorLegend extends StatelessWidget {
                 style: TextStyle(color: mixSongColor(id), fontWeight: FontWeight.w700)),
           ),
         ]);
+    final hint = TextStyle(color: AppColors.ink60, fontSize: 12);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(spacing: 16, runSpacing: 4, children: [song('a'), song('b')]),
       const SizedBox(height: 2),
-      Text(l10n.editorLegendRows, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+      Text(l10n.editorLegendRows, style: hint),
+      Text(l10n.editorLegendVoice, style: hint),
     ]);
   }
 }
@@ -164,10 +169,14 @@ class MixBlocksLane extends StatefulWidget {
     this.onDragEnd,
     this.onDropFragment,
     this.height = 96,
+    required this.barSec,
   });
 
   final List<MixEditSegment> segments;
   final int totalBars;
+
+  /// Segundos que dura un compás del plan (los bloques y el arrastre cuentan en segundos).
+  final double barSec;
   final List<String> labels;
   final int selectedIndex;
   final int? cursorBar;
@@ -180,8 +189,9 @@ class MixBlocksLane extends StatefulWidget {
   /// Empieza un arrastre sobre el bloque [index].
   final void Function(int index)? onDragStart;
 
-  /// El bloque [index] debe empezar en [outBar] (sin acotar).
-  final void Function(int index, int outBar)? onMove;
+  /// El bloque [index] debe empezar en el segundo [startSec] de la salida (el
+  /// arrastre va de segundo en segundo; sin acotar).
+  final void Function(int index, double startSec)? onMove;
 
   /// El borde izquierdo / derecho del bloque [index] va a la línea [bar].
   final void Function(int index, int bar)? onResizeStart, onResizeEnd;
@@ -197,14 +207,17 @@ class MixBlocksLane extends StatefulWidget {
 class _MixBlocksLaneState extends State<MixBlocksLane> {
   ({int index, MixBlockPart part})? _hit;
   double _grabX = 0;
-  int _startOutBar = 0;
+  double _startSec = 0;
   bool _dragging = false;
 
   void _down(Offset pos, Size size) {
-    final hit = hitTestBlock(widget.segments, widget.totalBars, size, pos);
+    final hit = hitTestBlock(widget.segments, widget.totalBars, size, pos, barSec: widget.barSec);
     _hit = hit.index < 0 ? null : hit;
     _grabX = pos.dx;
-    if (hit.index >= 0) _startOutBar = widget.segments[hit.index].outBar;
+    if (hit.index >= 0) {
+      final s = widget.segments[hit.index];
+      _startSec = s.outBar * widget.barSec + s.outOffsetSec;
+    }
   }
 
   void _update(Offset pos, double width) {
@@ -218,8 +231,12 @@ class _MixBlocksLaneState extends State<MixBlocksLane> {
       case MixBlockPart.body:
         widget.onMove?.call(
             hit.index,
-            dragTargetBar(
-                startOutBar: _startOutBar, grabX: _grabX, x: pos.dx, totalBars: widget.totalBars, width: width));
+            dragTargetSeconds(
+                startSec: _startSec,
+                grabX: _grabX,
+                x: pos.dx,
+                totalSec: widget.totalBars * widget.barSec,
+                width: width));
       case MixBlockPart.start:
         widget.onResizeStart?.call(hit.index, xToSnappedBar(pos.dx, widget.totalBars, width));
       case MixBlockPart.end:
@@ -248,7 +265,7 @@ class _MixBlocksLaneState extends State<MixBlocksLane> {
         builder: (context, candidates, _) => GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) => widget.onTap(xToBar(d.localPosition.dx, widget.totalBars, size.width),
-              hitTestBlock(widget.segments, widget.totalBars, size, d.localPosition).index),
+              hitTestBlock(widget.segments, widget.totalBars, size, d.localPosition, barSec: widget.barSec).index),
           onHorizontalDragDown: (d) => _down(d.localPosition, size),
           onHorizontalDragUpdate: (d) => _update(d.localPosition, size.width),
           onHorizontalDragEnd: (_) => _end(),
@@ -258,7 +275,7 @@ class _MixBlocksLaneState extends State<MixBlocksLane> {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: const Color(0x22FFFFFF),
-                border: candidates.isNotEmpty ? Border.all(color: Colors.white, width: 2) : null,
+                border: candidates.isNotEmpty ? Border.all(color: AppColors.onSurface, width: 2) : null,
               ),
               child: CustomPaint(
                 size: size,
@@ -269,6 +286,7 @@ class _MixBlocksLaneState extends State<MixBlocksLane> {
                   cursorBar: widget.cursorBar,
                   labels: widget.labels,
                   playheadBar: widget.playheadBar,
+                  barSec: widget.barSec,
                 ),
               ),
             ),

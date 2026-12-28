@@ -5,6 +5,7 @@ import '../l10n/app_localizations.dart';
 import '../providers/folder_sync_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/max_width_center.dart';
+import '../theme/app_colors.dart';
 
 /// "Recomendaciones ignoradas": lo que el usuario descartó de "En tus otros
 /// dispositivos" en este dispositivo. Restaurar una (o todas) la devuelve a esa
@@ -48,7 +49,7 @@ class _IgnoredRecommendationsScreenState extends State<IgnoredRecommendationsScr
                       child: Text(
                         l10n.ignoredRecsEmpty,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.white70),
+                        style: TextStyle(color: AppColors.ink70),
                       ),
                     ),
                   )
@@ -58,7 +59,7 @@ class _IgnoredRecommendationsScreenState extends State<IgnoredRecommendationsScr
                         padding: const EdgeInsets.fromLTRB(kScreenGutter, 8, kScreenGutter, 4),
                         child: Text(
                           l10n.ignoredRecsHint,
-                          style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
+                          style: TextStyle(color: AppColors.ink(0.5), fontSize: 12),
                         ),
                       ),
                       Expanded(
@@ -72,13 +73,13 @@ class _IgnoredRecommendationsScreenState extends State<IgnoredRecommendationsScr
                                 item.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white),
+                                style: TextStyle(color: AppColors.onSurface),
                               ),
                               subtitle: Text(
                                 item.artist,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white54, fontSize: 12),
+                                style: TextStyle(color: AppColors.ink54, fontSize: 12),
                               ),
                               trailing: TextButton(
                                 key: Key('ignored_restore_${item.fileHash}'),

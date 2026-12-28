@@ -19,6 +19,9 @@ import '../widgets/mini_player.dart';
 import '../widgets/playlist_target_sheet.dart';
 import 'heardy_mixer_editor_screen.dart';
 import 'heardy_mixer_result_screen.dart';
+import '../models/guide.dart';
+import '../widgets/guide_target.dart';
+import '../theme/app_colors.dart';
 
 String mixerQualityLabel(AppLocalizations l10n, MixQualityMode m) => switch (m) {
       MixQualityMode.fast => l10n.mixerQualityFast,
@@ -145,16 +148,16 @@ class MixerStyleCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Icon(Icons.auto_awesome_rounded, color: Colors.white70, size: 18),
+            Icon(Icons.auto_awesome_rounded, color: AppColors.ink70, size: 18),
             const SizedBox(width: 8),
             Expanded(
               child: Text(l10n.mixerResultStyleUsed(mixerStyleName(l10n, report.template)),
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                  style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
             ),
           ]),
           if (note != null) ...[
             const SizedBox(height: 6),
-            Text(note, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+            Text(note, style: TextStyle(color: AppColors.ink70, fontSize: 13)),
           ],
         ],
       ),
@@ -181,9 +184,9 @@ class _StylePicker extends StatelessWidget {
         enabled: !off,
         onTap: off ? null : onTap,
         leading: Icon(selected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
-            color: off ? Colors.white24 : Colors.white),
-        title: Text(name, style: TextStyle(color: off ? Colors.white38 : Colors.white, fontWeight: FontWeight.w600)),
-        subtitle: Text(disabled ?? desc, style: TextStyle(color: off ? Colors.white30 : Colors.white60, fontSize: 12)),
+            color: off ? AppColors.ink24 : AppColors.onSurface),
+        title: Text(name, style: TextStyle(color: off ? AppColors.ink38 : AppColors.onSurface, fontWeight: FontWeight.w600)),
+        subtitle: Text(disabled ?? desc, style: TextStyle(color: off ? AppColors.ink30 : AppColors.ink60, fontSize: 12)),
       );
     }
 
@@ -195,11 +198,11 @@ class _StylePicker extends StatelessWidget {
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
           key: const Key('mixer_style_picker'),
-          iconColor: Colors.white,
-          collapsedIconColor: Colors.white70,
+          iconColor: AppColors.onSurface,
+          collapsedIconColor: AppColors.ink70,
           title: Text(
             l10n.mixerStyleSelected(current == null ? l10n.mixerStyleAuto : mixerStyleName(l10n, current)),
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+            style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700),
           ),
           children: [
             Padding(
@@ -207,7 +210,7 @@ class _StylePicker extends StatelessWidget {
               child: Text(
                 l10n.mixerStylePairNote(mixerSlotTitle(l10n, mixer, MixerSlotId.a), mixerSlotTitle(l10n, mixer, MixerSlotId.b)),
                 key: const Key('mixer_style_pair_note'),
-                style: const TextStyle(color: Colors.white60, fontSize: 12),
+                style: TextStyle(color: AppColors.ink60, fontSize: 12),
               ),
             ),
             tile(const Key('mixer_style_auto'),
@@ -250,15 +253,15 @@ class MixerWarningsCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Icon(Icons.info_outline_rounded, color: Colors.white70, size: 18),
+            Icon(Icons.info_outline_rounded, color: AppColors.ink70, size: 18),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(l10n.mixerWarningsTitle, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              child: Text(l10n.mixerWarningsTitle, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
             ),
           ]),
           for (final w in warnings) ...[
             const SizedBox(height: 6),
-            Text(mixerWarningText(l10n, w, titleA: titleA, titleB: titleB), style: const TextStyle(color: Colors.white70, fontSize: 13)),
+            Text(mixerWarningText(l10n, w, titleA: titleA, titleB: titleB), style: TextStyle(color: AppColors.ink70, fontSize: 13)),
           ],
         ],
       ),
@@ -375,8 +378,8 @@ class _HeardyMixerScreenState extends State<HeardyMixerScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.surface,
-        title: Text(l10n.mixerRiskTitle, style: const TextStyle(color: Colors.white)),
-        content: Text(l10n.mixerRiskBody, style: const TextStyle(color: Colors.white70)),
+        title: Text(l10n.mixerRiskTitle, style: TextStyle(color: AppColors.onSurface)),
+        content: Text(l10n.mixerRiskBody, style: TextStyle(color: AppColors.ink70)),
         actions: [
           TextButton(key: const Key('mixer_risk_cancel'), onPressed: () => Navigator.pop(ctx, 'cancel'), child: Text(l10n.mixerCancel)),
           if (lighter != mode)
@@ -430,8 +433,8 @@ class _HeardyMixerScreenState extends State<HeardyMixerScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.surface,
-        title: Text(l10n.mixerModelConfirmTitle, style: const TextStyle(color: Colors.white)),
-        content: Text(l10n.mixerModelConfirmBody(size), style: const TextStyle(color: Colors.white70)),
+        title: Text(l10n.mixerModelConfirmTitle, style: TextStyle(color: AppColors.onSurface)),
+        content: Text(l10n.mixerModelConfirmBody(size), style: TextStyle(color: AppColors.ink70)),
         actions: [
           TextButton(key: const Key('mixer_model_confirm_cancel'), onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.mixerCancel)),
           TextButton(key: const Key('mixer_model_confirm_ok'), onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.mixerDownload)),
@@ -456,16 +459,24 @@ class _HeardyMixerScreenState extends State<HeardyMixerScreen> {
       content = ListView(
         padding: EdgeInsets.fromLTRB(kScreenGutter, 8, kScreenGutter, widget.showMiniPlayer ? 120 : 24),
         children: [
-          for (final id in MixerSlotId.values) ...[
-            _SlotCard(
-              id: id,
-              mixer: m,
-              onPickLibrary: () => _pickLibrary(id),
-              onPickSearch: () => _pickSearch(id),
-              onAlsoDownload: _alsoDownload,
+          GuideTarget(
+            GuideTargetId.mixerSong,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                for (final id in MixerSlotId.values)
+                  _SlotCard(
+                    id: id,
+                    mixer: m,
+                    onPickLibrary: () => _pickLibrary(id),
+                    onPickSearch: () => _pickSearch(id),
+                    onAlsoDownload: _alsoDownload,
+                  ),
+              ],
             ),
-            const SizedBox(height: 12),
-          ],
+          ),
+          const SizedBox(height: 12),
           _SectionTitle(l10n.mixerModeTitle),
           Wrap(
             spacing: 8,
@@ -482,13 +493,13 @@ class _HeardyMixerScreenState extends State<HeardyMixerScreen> {
             ],
           ),
           const SizedBox(height: 6),
-          Text(l10n.mixerModeHint, style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12)),
+          Text(l10n.mixerModeHint, style: TextStyle(color: AppColors.ink(0.55), fontSize: 12)),
           const SizedBox(height: 16),
           _SectionTitle(l10n.mixerStyleTitle),
           _StylePicker(mixer: m),
           const SizedBox(height: 16),
           _SectionTitle(l10n.mixerQualityTitle),
-          _QualityPicker(mixer: m, onSelect: _selectQuality),
+          GuideTarget(GuideTargetId.mixerQuality, child: _QualityPicker(mixer: m, onSelect: _selectQuality)),
           const SizedBox(height: 8),
           _ModelStatus(mixer: m, onDownload: () async {
             if (await _confirmModelDownload() && mounted) await _mixer.downloadModel();
@@ -508,7 +519,7 @@ class _HeardyMixerScreenState extends State<HeardyMixerScreen> {
             if (!m.hasAnalysis)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: Text(l10n.mixerAdvancedHint, style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12)),
+                child: Text(l10n.mixerAdvancedHint, style: TextStyle(color: AppColors.ink(0.55), fontSize: 12)),
               ),
             if (m.hasAnalysis)
               OutlinedButton(
@@ -542,7 +553,7 @@ class _HeardyMixerScreenState extends State<HeardyMixerScreen> {
                       child: Row(
                         children: [
                           IconButton(
-                            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                            icon: Icon(Icons.arrow_back_rounded, color: AppColors.onSurface),
                             onPressed: () => Navigator.of(context).maybePop(),
                           ),
                           Expanded(
@@ -550,13 +561,13 @@ class _HeardyMixerScreenState extends State<HeardyMixerScreen> {
                               l10n.mixerTitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800),
+                              style: TextStyle(color: AppColors.onSurface, fontFamily: AppTheme.displayFont, fontSize: 26, fontWeight: FontWeight.w800),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    Expanded(child: content),
+                    Expanded(child: GuideScrollArea(GuideAreaId.mixer, child: content)),
                   ],
                 ),
               ),
@@ -575,7 +586,7 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+        child: Text(text, style: TextStyle(color: AppColors.onSurface, fontSize: 16, fontWeight: FontWeight.w700)),
       );
 }
 
@@ -586,7 +597,7 @@ class _Message extends StatelessWidget {
   Widget build(BuildContext context) => Center(
         child: Padding(
           padding: const EdgeInsets.all(kScreenGutter),
-          child: Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 15)),
+          child: Text(text, textAlign: TextAlign.center, style: TextStyle(color: AppColors.ink70, fontSize: 15)),
         ),
       );
 }
@@ -639,7 +650,7 @@ class _SlotCard extends StatelessWidget {
             Row(children: [
               const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
               const SizedBox(width: 10),
-              Text(l10n.mixerResolving, style: const TextStyle(color: Colors.white70)),
+              Text(l10n.mixerResolving, style: TextStyle(color: AppColors.ink70)),
             ])
           else if (slot == null)
             pickers
@@ -658,11 +669,11 @@ class _SlotCard extends StatelessWidget {
                       Text(slot.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
+                          style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w600, fontSize: 15)),
                       Text(slot.artist,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 13)),
+                          style: TextStyle(color: AppColors.ink(0.5), fontSize: 13)),
                     ],
                   ),
                 ),
@@ -670,20 +681,20 @@ class _SlotCard extends StatelessWidget {
                   IconButton(
                     key: Key('mixer_clear_${id.name}'),
                     tooltip: l10n.mixerRemove,
-                    icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                    icon: Icon(Icons.close_rounded, color: AppColors.ink70),
                     onPressed: () => mixer.clearSlot(id),
                   ),
               ],
             ),
             if (slot.isRemote) ...[
               const SizedBox(height: 8),
-              Text(l10n.mixerFromSearchNote, style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12)),
+              Text(l10n.mixerFromSearchNote, style: TextStyle(color: AppColors.ink(0.55), fontSize: 12)),
               const SizedBox(height: 4),
               if (mixer.isQueuedForLibrary(slot.track!.id))
                 Row(children: [
                   Icon(Icons.check_rounded, size: 18, color: AppTheme.primaryLight),
                   const SizedBox(width: 6),
-                  Text(l10n.mixerAlsoDownloadQueued, style: const TextStyle(color: Colors.white70)),
+                  Text(l10n.mixerAlsoDownloadQueued, style: TextStyle(color: AppColors.ink70)),
                 ])
               else
                 TextButton.icon(
@@ -732,7 +743,7 @@ class _QualityPicker extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               '${mixerQualityLabel(l10n, o.mode)}: ${l10n.mixerQualityRisky}',
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
+              style: TextStyle(color: AppColors.ink(0.5), fontSize: 12),
             ),
           ),
         if (selected != null)
@@ -741,7 +752,7 @@ class _QualityPicker extends StatelessWidget {
             child: Text(
               mixerEstimateText(l10n, selected.estimate),
               key: const Key('mixer_estimate'),
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
+              style: TextStyle(color: AppColors.ink70, fontSize: 13),
             ),
           ),
       ],
@@ -772,7 +783,7 @@ class _ModelStatus extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(text, style: const TextStyle(color: Colors.white70)),
+                Text(text, style: TextStyle(color: AppColors.ink70)),
                 const SizedBox(height: 6),
                 LinearProgressIndicator(
                   value: p?.phase == MixModelPhase.downloading ? p!.fraction : null,
@@ -794,12 +805,12 @@ class _ModelStatus extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(l10n.mixerModelMissing(_megabytes(mixer.modelDownloadBytes(q))),
-            style: const TextStyle(color: Colors.white70, fontSize: 13)),
+            style: TextStyle(color: AppColors.ink70, fontSize: 13)),
         if (state == MixerModelDownloadState.failed)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(mixer.modelChecksumFailed ? l10n.mixerModelChecksum : l10n.mixerModelFailed,
-                style: TextStyle(color: Colors.orangeAccent.shade100, fontSize: 13)),
+                style: TextStyle(color: AppColors.warningSoft, fontSize: 13)),
           ),
         TextButton.icon(
           key: const Key('mixer_model_download'),
@@ -839,19 +850,19 @@ class MixerProgressPanel extends StatelessWidget {
                           ? Icons.radio_button_checked_rounded
                           : Icons.radio_button_unchecked_rounded,
                   size: 18,
-                  color: s.index <= stage.index ? AppTheme.primaryLight : Colors.white38,
+                  color: s.index <= stage.index ? AppTheme.primaryLight : AppColors.ink38,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(mixerStageLabel(l10n, s),
-                      style: TextStyle(color: s == stage ? Colors.white : Colors.white60)),
+                      style: TextStyle(color: s == stage ? AppColors.onSurface : AppColors.ink60)),
                 ),
               ]),
             ),
           const SizedBox(height: 10),
           LinearProgressIndicator(value: mixer.fraction),
           const SizedBox(height: 8),
-          Text(l10n.mixerRunningHint, style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12)),
+          Text(l10n.mixerRunningHint, style: TextStyle(color: AppColors.ink(0.55), fontSize: 12)),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(key: const Key('mixer_cancel'), onPressed: mixer.cancel, child: Text(l10n.mixerCancel)),
@@ -879,7 +890,7 @@ class _RunPanel extends StatelessWidget {
           children: [
             AppTheme.gradientButton(
               onPressed: onOpenResult,
-              child: Text(l10n.mixerViewResult, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              child: Text(l10n.mixerViewResult, style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700)),
             ),
             TextButton(onPressed: mixer.reset, child: Text(l10n.mixerNewMix)),
           ],
@@ -897,18 +908,18 @@ class _RunPanel extends StatelessWidget {
                   mixerErrorText(l10n, error),
                   key: const Key('mixer_error'),
                   style: TextStyle(
-                    color: error == MixerErrorKind.cancelled ? Colors.white70 : Colors.orangeAccent.shade100,
+                    color: error == MixerErrorKind.cancelled ? AppColors.ink70 : AppColors.warningSoft,
                   ),
                 ),
               ),
-            AppTheme.gradientButton(
+            GuideTarget(GuideTargetId.mixerStart, child: AppTheme.gradientButton(
               onPressed: mixer.canStart ? onStart : null,
               child: Text(
                 error == null || error == MixerErrorKind.cancelled ? l10n.mixerStart : l10n.mixerRetry,
                 key: const Key('mixer_start'),
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700),
               ),
-            ),
+            )),
           ],
         );
     }

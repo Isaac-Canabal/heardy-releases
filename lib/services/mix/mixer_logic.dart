@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart';
 
 import '../../models/mix_record.dart';
 import '../download_source.dart';
+import 'mix_lyrics_logic.dart';
 import 'mix_naming.dart';
 import 'mix_types.dart';
 import 'platform/mix_codec.dart';
@@ -115,5 +116,6 @@ MediaItem mixMediaItem(MixRecord r) => MediaItem(
         'mixId': r.id,
         'filePath': '',
         'artPath': r.artPath,
+        ...mixLyricSourcesExtras(r),
       },
     );

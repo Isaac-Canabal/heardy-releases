@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../providers/settings_provider.dart';
+import '../providers/skin_provider.dart';
 import '../theme/app_fonts.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 Future<void> showTextStyleSheet(BuildContext context) {
   return showModalBottomSheet<void>(
@@ -45,8 +47,8 @@ class TextStyleSheet extends StatelessWidget {
           children: [
             Text(
               l10n.settingsTextStyle,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
               ),
@@ -55,9 +57,11 @@ class TextStyleSheet extends StatelessWidget {
             Text(
               l10n.textStylePreview,
               key: const Key('text_style_preview'),
-              style: const TextStyle(color: Colors.white, fontSize: 15),
+              style: TextStyle(color: AppColors.onSurface, fontSize: 15),
             ),
             const SizedBox(height: 18),
+            // La tipografía de un tema es parte de él; el tamaño sigue siendo del usuario.
+            if (context.watch<SkinProvider?>()?.isOriginal ?? true) ...[
             _Options<AppFont>(
               title: l10n.textStyleFontLabel,
               keyPrefix: 'text_style_font',
@@ -68,6 +72,7 @@ class TextStyleSheet extends StatelessWidget {
               onSelected: settings.setAppFont,
             ),
             const SizedBox(height: 18),
+            ],
             _Options<AppTextScale>(
               title: l10n.textStyleScaleLabel,
               keyPrefix: 'text_style_scale',
@@ -121,7 +126,7 @@ class _Options<T> extends StatelessWidget {
       children: [
         Text(
           title,
-          style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
+          style: TextStyle(color: AppColors.ink(0.7), fontSize: 13),
         ),
         const SizedBox(height: 8),
         Wrap(

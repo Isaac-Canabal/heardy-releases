@@ -12,6 +12,7 @@ import '../services/app_update_source.dart';
 import '../services/cloud_source.dart';
 import '../services/system_notifications.dart';
 import '../services/version_compare.dart';
+import '../services/whats_new_logic.dart';
 import 'package:heardy/services/app_log.dart';
 
 /// Apartado de notificaciones (Etapa 17): un único lugar donde conviven
@@ -29,6 +30,11 @@ import 'package:heardy/services/app_log.dart';
 /// `SharedPreferences` alcanza — el mismo patrón que `accountPromptSeen` en
 /// `SettingsProvider`, no una tabla nueva para una sola fila.
 ///
+/// Tras actualizar, además, aparece una fila con las novedades de la versión
+/// instalada (ver [dismissWhatsNew]). Las notas no viajan en la app: se piden
+/// al release publicado de esa versión y se guardan en `SharedPreferences`,
+/// por versión, para poder volver a verlas sin red hasta que se descarten.
+///
 /// **Disparadores: arranque en frío y `resumed`, igual que `SyncProvider`**
 /// (ver `main.dart`/`main_shell_screen.dart`) — nunca un timer propio. El
 /// límite horario de `resumed` no aplica a la primera pasada ni mientras la
@@ -36,6 +42,7 @@ import 'package:heardy/services/app_log.dart';
 class NotificationsProvider with ChangeNotifier {
   final CloudSource _cloudSource;
   final AppUpdateSource _updateSource;
+  final ReleaseNotesFetcher _releaseNotesFetcher;
   final Future<PackageInfo> Function() _packageInfo;
   final SystemNotifications _systemNotifications;
   final AppLanguage Function() _language;
@@ -43,6 +50,12 @@ class NotificationsProvider with ChangeNotifier {
 
   static const _prefsKeyNotifiedVersion = 'notifications_system_notified_update_version';
   static const _prefsKeyNotifiedFriendUsernames = 'notifications_system_notified_friend_usernames';
+  static const _prefsKeyWhatsNewDismissed = 'whats_new_dismissed_version';
+
+  /// Lo escribe `SettingsProvider` al aceptar los términos; una instalación
+  /// nueva aún no lo tiene cuando corre la primera pasada.
+  static const _prefsKeyLegalAcceptedVersion = 'legal_accepted_version';
+  static const _prefsKeyWhatsNewNotesPrefix = 'whats_new_notes_';
   static const _resumeThrottle = Duration(hours: 1);
 
   List<FriendEntry> _incomingRequests = [];
@@ -55,16 +68,21 @@ class NotificationsProvider with ChangeNotifier {
   DateTime? _lastRefresh;
   bool _refreshing = false;
   bool _lastUpdateCheckOk = false;
+  String? _whatsNewVersion;
+  String? _whatsNewNotes;
+  bool _whatsNewPending = false;
 
   NotificationsProvider({
     required CloudSource cloudSource,
     AppUpdateSource? updateSource,
+    ReleaseNotesFetcher? releaseNotesFetcher,
     Future<PackageInfo> Function()? packageInfo,
     SystemNotifications? systemNotifications,
     AppLanguage Function()? language,
     UpdateGateProvider? updateGate,
   })  : _cloudSource = cloudSource,
         _updateSource = updateSource ?? GithubAppUpdateSource(),
+        _releaseNotesFetcher = releaseNotesFetcher ?? GithubAppUpdateSource().getReleaseByTag,
         _packageInfo = packageInfo ?? PackageInfo.fromPlatform,
         _systemNotifications = systemNotifications ?? LocalSystemNotifications(),
         _language = language ?? (() => AppLanguage.es),
@@ -74,6 +92,8 @@ class NotificationsProvider with ChangeNotifier {
       _language() == AppLanguage.en ? AppLocalizationsEn() : AppLocalizationsEs();
 
   List<AppNotification> get items => [
+        if (_whatsNewVersion != null && _whatsNewNotes != null)
+          AppNotification.whatsNew(version: _whatsNewVersion!, notes: _whatsNewNotes!),
         for (final entry in _incomingRequests) AppNotification.friendRequest(entry),
       ];
 
@@ -86,7 +106,7 @@ class NotificationsProvider with ChangeNotifier {
 
   Future<void> onAppResumed() async {
     final last = _lastRefresh;
-    if (last != null && _lastUpdateCheckOk && DateTime.now().difference(last) < _resumeThrottle) return;
+    if (last != null && _lastUpdateCheckOk && !_whatsNewPending && DateTime.now().difference(last) < _resumeThrottle) return;
     await refresh();
   }
 
@@ -98,7 +118,7 @@ class NotificationsProvider with ChangeNotifier {
     if (_refreshing) return;
     _refreshing = true;
     try {
-      await Future.wait([_refreshFriendRequests(), _refreshAvailableUpdate()]);
+      await Future.wait([_refreshFriendRequests(), _refreshAvailableUpdate(), _refreshWhatsNew()]);
       _lastRefresh = DateTime.now();
     } finally {
       _refreshing = false;
@@ -176,6 +196,70 @@ class NotificationsProvider with ChangeNotifier {
       _notifiedVersion = release.tag;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefsKeyNotifiedVersion, release.tag);
+    }
+  }
+
+  /// Una sola vez por versión instalada: la guardada difiere de la instalada
+  /// → se actualizó y toca mostrar sus notas; sin nada guardado (instalación
+  /// nueva) se fija la instalada sin mostrar nada. Sin red y sin notas en
+  /// caché no se muestra nada (nunca un texto inventado) y se reintenta en el
+  /// siguiente refresco.
+  Future<void> _refreshWhatsNew() async {
+    try {
+      final installed = (await _packageInfo()).version;
+      final prefs = await SharedPreferences.getInstance();
+      final decision = whatsNewDecision(
+        dismissedVersion: prefs.getString(_prefsKeyWhatsNewDismissed),
+        installedVersion: installed,
+        hasPriorInstall: prefs.getString(_prefsKeyLegalAcceptedVersion) != null,
+      );
+      switch (decision) {
+        case WhatsNewDecision.rememberSilently:
+          await prefs.setString(_prefsKeyWhatsNewDismissed, installed);
+          _clearWhatsNew();
+        case WhatsNewDecision.none:
+          _clearWhatsNew();
+        case WhatsNewDecision.show:
+          final notes = await _notesFor(installed, prefs);
+          _whatsNewPending = notes == null;
+          _whatsNewVersion = notes == null ? null : installed;
+          _whatsNewNotes = notes;
+      }
+    } catch (e) {
+      _whatsNewPending = true;
+      appLog('NotificationsProvider: no se pudieron preparar las novedades: $e');
+    }
+  }
+
+  void _clearWhatsNew() {
+    _whatsNewVersion = null;
+    _whatsNewNotes = null;
+    _whatsNewPending = false;
+  }
+
+  Future<String?> _notesFor(String version, SharedPreferences prefs) async {
+    final cached = prefs.getString('$_prefsKeyWhatsNewNotesPrefix$version');
+    if (cached != null && cached.isNotEmpty) return cached;
+    final release = await _releaseNotesFetcher('v$version');
+    if (release == null) return null;
+    final notes = releaseNotesForWhatsNew(release.body);
+    if (notes.isEmpty) return null;
+    await prefs.setString('$_prefsKeyWhatsNewNotesPrefix$version', notes);
+    return notes;
+  }
+
+  /// Único gesto de la fila de novedades: no vuelve para esta versión.
+  Future<void> dismissWhatsNew() async {
+    final version = _whatsNewVersion;
+    if (version == null) return;
+    _clearWhatsNew();
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefsKeyWhatsNewDismissed, version);
+      await prefs.remove('$_prefsKeyWhatsNewNotesPrefix$version');
+    } catch (e) {
+      appLog('NotificationsProvider: no se pudo guardar el descarte de las novedades: $e');
     }
   }
 

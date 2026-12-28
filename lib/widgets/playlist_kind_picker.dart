@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../models/playlist.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 /// Elección del tipo de una playlist al crearla: "Descargas" (archivos en el
 /// dispositivo) u "Online" (referencias que suenan por streaming). El tipo no
@@ -32,7 +33,7 @@ class PlaylistKindPicker extends StatelessWidget {
           child: Text(
             l10n.playlistKindTitle,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.6),
+              color: AppColors.ink(0.6),
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -86,7 +87,7 @@ class _KindTile extends StatelessWidget {
       child: Material(
         color: selected
             ? AppTheme.primary.withValues(alpha: 0.18)
-            : Colors.white.withValues(alpha: 0.05),
+            : AppColors.ink(0.05),
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -96,13 +97,13 @@ class _KindTile extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: selected ? AppTheme.primary : Colors.white.withValues(alpha: 0.08),
+                color: selected ? AppTheme.primary : AppColors.ink(0.08),
                 width: selected ? 1.5 : 1,
               ),
             ),
             child: Row(
               children: [
-                Icon(icon, color: selected ? AppTheme.primaryLight : Colors.white70, size: 22),
+                Icon(icon, color: selected ? AppTheme.primaryLight : AppColors.ink70, size: 22),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -110,8 +111,8 @@ class _KindTile extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: AppColors.onSurface,
                           fontWeight: FontWeight.w700,
                           fontSize: 14,
                         ),
@@ -119,7 +120,7 @@ class _KindTile extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         subtitle,
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12),
+                        style: TextStyle(color: AppColors.ink(0.55), fontSize: 12),
                       ),
                     ],
                   ),
@@ -170,7 +171,7 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
     final name = _controller.text.trim();
     return AlertDialog(
       backgroundColor: AppTheme.surface,
-      title: Text(l10n.homeNewPlaylistTitle, style: const TextStyle(color: Colors.white)),
+      title: Text(l10n.homeNewPlaylistTitle, style: TextStyle(color: AppColors.onSurface)),
       content: SingleChildScrollView(
         child: SizedBox(
           width: 360,
@@ -183,7 +184,7 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
                 controller: _controller,
                 autofocus: true,
                 onChanged: (_) => setState(() {}),
-                style: const TextStyle(color: Colors.white),
+                style: TextStyle(color: AppColors.onSurface),
                 decoration: InputDecoration(hintText: l10n.commonCreateNewPlaylistHint),
               ),
               const SizedBox(height: 16),

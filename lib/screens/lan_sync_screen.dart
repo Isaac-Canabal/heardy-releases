@@ -11,6 +11,7 @@ import '../services/lan_sync_trust_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/lan_sync_pairing_dialog.dart';
 import '../widgets/max_width_center.dart';
+import '../theme/app_colors.dart';
 
 /// Texto de estado para el último resultado. Pura para poder probarla.
 String lanResultText(AppLocalizations l10n, LanSyncResult r) {
@@ -82,7 +83,7 @@ class LanSyncSettingsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.lanSyncSectionBody, style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13)),
+          Text(l10n.lanSyncSectionBody, style: TextStyle(color: AppColors.ink(0.7), fontSize: 13)),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
@@ -165,7 +166,7 @@ class _LanSyncScreenState extends State<LanSyncScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.commonCancel)),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.lanSyncForget, style: const TextStyle(color: Colors.redAccent)),
+            child: Text(l10n.lanSyncForget, style: TextStyle(color: AppColors.danger)),
           ),
         ],
       ),
@@ -188,7 +189,7 @@ class _LanSyncScreenState extends State<LanSyncScreen> {
 
   Widget _title(String text) => Padding(
         padding: const EdgeInsets.only(top: 18, bottom: 8),
-        child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+        child: Text(text, style: TextStyle(color: AppColors.onSurface, fontSize: 16, fontWeight: FontWeight.w700)),
       );
 
   Widget _deviceRow({
@@ -204,9 +205,9 @@ class _LanSyncScreenState extends State<LanSyncScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white)),
+                Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.onSurface)),
                 if (subtitle != null)
-                  Text(subtitle, style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12)),
+                  Text(subtitle, style: TextStyle(color: AppColors.ink(0.5), fontSize: 12)),
               ],
             ),
           ),
@@ -219,7 +220,7 @@ class _LanSyncScreenState extends State<LanSyncScreen> {
     final l10n = AppLocalizations.of(context)!;
     final p = context.watch<LanSyncProvider>();
     final busy = p.isBusy;
-    final muted = TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 13);
+    final muted = TextStyle(color: AppColors.ink(0.65), fontSize: 13);
     final trustedIds = {for (final peer in p.peers) peer.deviceId};
     final open = p.pairingOpenUntil;
 
@@ -242,9 +243,9 @@ class _LanSyncScreenState extends State<LanSyncScreen> {
               children: [
                 Text(l10n.lanSyncExplain, style: muted),
                 if (p.noNetwork)
-                  _card(Text(l10n.lanSyncNoNetwork, style: const TextStyle(color: Colors.orangeAccent))),
+                  _card(Text(l10n.lanSyncNoNetwork, style: TextStyle(color: AppColors.warning))),
                 if (p.storeUnavailable)
-                  _card(Text(l10n.lanSyncStoreError, style: const TextStyle(color: Colors.orangeAccent))),
+                  _card(Text(l10n.lanSyncStoreError, style: TextStyle(color: AppColors.warning))),
                 if (status != null) ...[
                   const SizedBox(height: 10),
                   _card(Row(
@@ -259,7 +260,7 @@ class _LanSyncScreenState extends State<LanSyncScreen> {
                           status,
                           key: const Key('lanSyncStatus'),
                           style: TextStyle(
-                            color: !busy && (p.lastResult?.isSuccess ?? false) ? Colors.greenAccent : Colors.white,
+                            color: !busy && (p.lastResult?.isSuccess ?? false) ? AppColors.success : AppColors.onSurface,
                           ),
                         ),
                       ),
@@ -309,7 +310,7 @@ class _LanSyncScreenState extends State<LanSyncScreen> {
                   ),
                 const SizedBox(height: 8),
                 if (p.pairingCoolingDown)
-                  Text(l10n.lanSyncPairingCooldown, style: const TextStyle(color: Colors.orangeAccent, fontSize: 13))
+                  Text(l10n.lanSyncPairingCooldown, style: TextStyle(color: AppColors.warning, fontSize: 13))
                 else if (open != null) ...[
                   Row(children: [
                     const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),

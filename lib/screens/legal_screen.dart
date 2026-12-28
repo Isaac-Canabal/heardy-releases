@@ -5,6 +5,7 @@ import '../l10n/app_localizations.dart';
 import '../providers/settings_provider.dart';
 import '../services/legal_texts.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 /// Términos de uso y política de privacidad.
 ///
@@ -65,7 +66,7 @@ class _LegalScreenState extends State<LegalScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         decoration: BoxDecoration(
           color: Theme.of(context).scaffoldBackgroundColor,
-          border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.08))),
+          border: Border(top: BorderSide(color: AppColors.ink(0.08))),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -108,7 +109,7 @@ class _SectionsList extends StatelessWidget {
         if (i == sections.length) {
           return Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Text(footer, style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 12)),
+            child: Text(footer, style: TextStyle(color: AppColors.ink(0.4), fontSize: 12)),
           );
         }
         final s = sections[i];
@@ -121,7 +122,7 @@ class _SectionsList extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 s.body,
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13.5, height: 1.45),
+                style: TextStyle(color: AppColors.ink(0.75), fontSize: 13.5, height: 1.45),
               ),
             ],
           ),

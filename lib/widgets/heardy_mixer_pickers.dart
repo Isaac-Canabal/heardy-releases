@@ -9,6 +9,7 @@ import '../services/download_source.dart';
 import '../services/input_sanitizer.dart';
 import '../theme/app_theme.dart';
 import 'max_width_center.dart';
+import '../theme/app_colors.dart';
 
 Future<List<Song>> _librarySongs() async =>
     (await DatabaseHelper.instance.getSongs()).where((s) => !s.missing).toList();
@@ -72,7 +73,7 @@ class _LibraryPickerState extends State<_LibraryPicker> {
         key: const Key('mixer_library_filter'),
         onChanged: (v) => setState(() => _filter = sanitizeSearchInput(v)),
         decoration: _fieldDecoration(l10n.mixerPickerFilterHint),
-        style: const TextStyle(color: Colors.white),
+        style: TextStyle(color: AppColors.onSurface),
       ),
       child: songs == null
           ? const Center(child: CircularProgressIndicator())
@@ -148,9 +149,9 @@ class _SearchPickerState extends State<_SearchPicker> {
         textInputAction: TextInputAction.search,
         onSubmitted: (_) => _search(),
         decoration: _fieldDecoration(l10n.mixerPickerSearchHint).copyWith(
-          suffixIcon: IconButton(icon: const Icon(Icons.search_rounded, color: Colors.white70), onPressed: _search),
+          suffixIcon: IconButton(icon: Icon(Icons.search_rounded, color: AppColors.ink70), onPressed: _search),
         ),
-        style: const TextStyle(color: Colors.white),
+        style: TextStyle(color: AppColors.onSurface),
       ),
       child: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -178,9 +179,9 @@ class _SearchPickerState extends State<_SearchPicker> {
 
 InputDecoration _fieldDecoration(String hint) => InputDecoration(
       hintText: hint,
-      hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+      hintStyle: TextStyle(color: AppColors.ink(0.5)),
       filled: true,
-      fillColor: Colors.white.withValues(alpha: 0.08),
+      fillColor: AppColors.ink(0.08),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
     );
 
@@ -200,7 +201,7 @@ class _PickerFrame extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(kScreenGutter, 20, kScreenGutter, 12),
-              child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
+              child: Text(title, style: TextStyle(color: AppColors.onSurface, fontSize: 18, fontWeight: FontWeight.w700)),
             ),
             Padding(padding: const EdgeInsets.symmetric(horizontal: kScreenGutter), child: field),
             const SizedBox(height: 8),
@@ -221,9 +222,9 @@ class _PickerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
         leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: leading),
-        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white)),
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.onSurface)),
         subtitle: Text(subtitle,
-            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: 0.5))),
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.ink(0.5))),
         onTap: onTap,
       );
 }
@@ -235,7 +236,7 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) => Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(text, textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: 0.6))),
+          child: Text(text, textAlign: TextAlign.center, style: TextStyle(color: AppColors.ink(0.6))),
         ),
       );
 }

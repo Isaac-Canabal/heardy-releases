@@ -11,6 +11,7 @@ import '../l10n/app_localizations.dart';
 import '../screens/auth/login_screen.dart';
 import '../services/friendly_error.dart';
 import '../services/input_sanitizer.dart';
+import '../theme/app_colors.dart';
 
 /// Se invoca desde EXACTAMENTE dos sitios (E-5 de la Etapa 16): al abrir
 /// Amigos y al compartir estadísticas. Nunca en el registro — un usuario
@@ -111,14 +112,14 @@ class _UsernameClaimSheetState extends State<UsernameClaimSheet> {
         children: [
           Text(
             l10n.usernameClaimTitle,
-            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
+            style: TextStyle(color: AppColors.onSurface, fontSize: 18, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 16),
           TextField(
             controller: _controller,
             autofocus: true,
             onChanged: (_) => setState(() {}),
-            style: const TextStyle(color: Colors.white),
+            style: TextStyle(color: AppColors.onSurface),
             decoration: InputDecoration(
               hintText: l10n.usernameClaimHint,
               errorText: _error,
@@ -132,10 +133,10 @@ class _UsernameClaimSheetState extends State<UsernameClaimSheet> {
             child: FilledButton(
               onPressed: _saving || _controller.text.trim().isEmpty ? null : _save,
               child: _saving
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onSurface),
                     )
                   : Text(l10n.usernameClaimSave),
             ),

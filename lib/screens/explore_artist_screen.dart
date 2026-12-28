@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/explore.dart';
+import '../providers/auth_provider.dart';
 import '../services/download_source.dart';
 import '../services/friendly_error.dart';
 import '../services/stream_resolver.dart';
@@ -13,6 +14,7 @@ import '../widgets/remote_track_actions_mixin.dart';
 import '../widgets/remote_track_tile.dart';
 import '../widgets/skeleton_box.dart';
 import 'explore_collection_screen.dart';
+import '../theme/app_colors.dart';
 
 /// Perfil de un artista de YouTube Music. El [loader] se inyecta (como en
 /// [ExploreCollectionScreen]) para no atar la pantalla al servidor.
@@ -170,13 +172,13 @@ class _ExploreArtistScreenState extends State<ExploreArtistScreen>
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800),
+            style: TextStyle(color: AppColors.onSurface, fontFamily: AppTheme.displayFont, fontSize: 24, fontWeight: FontWeight.w800),
           ),
           if (subscribers.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
               l10n.exploreArtistSubscribers(subscribers),
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 14),
+              style: TextStyle(color: AppColors.ink(0.55), fontSize: 14),
             ),
           ],
           if (widget.channelId.isNotEmpty) ...[
@@ -202,7 +204,7 @@ class _ExploreArtistScreenState extends State<ExploreArtistScreen>
         children: [
           Text(
             l10n.exploreArtistAbout,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
+            style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w700, fontSize: 14),
           ),
           const SizedBox(height: 6),
           Text(
@@ -210,7 +212,7 @@ class _ExploreArtistScreenState extends State<ExploreArtistScreen>
             key: const Key('explore_artist_description'),
             maxLines: _descriptionExpanded ? null : 3,
             overflow: _descriptionExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 13, height: 1.35),
+            style: TextStyle(color: AppColors.ink(0.65), fontSize: 13, height: 1.35),
           ),
           Align(
             alignment: Alignment.centerRight,
@@ -255,9 +257,9 @@ class _ExploreArtistScreenState extends State<ExploreArtistScreen>
             child: Column(
               children: [
                 Text(
-                  _error == null ? '' : localizedErrorReport(l10n, _error!),
+                  _error == null ? '' : localizedExploreError(l10n, _error!, signedIn: context.read<HeardyAuthProvider>().isReady),
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 13),
+                  style: TextStyle(color: AppColors.ink(0.55), fontSize: 13),
                 ),
                 const SizedBox(height: 12),
                 FilledButton(
@@ -285,7 +287,7 @@ class _ExploreArtistScreenState extends State<ExploreArtistScreen>
             child: Text(
               l10n.exploreArtistEmpty,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 14),
+              style: TextStyle(color: AppColors.ink(0.45), fontSize: 14),
             ),
           ),
         ),

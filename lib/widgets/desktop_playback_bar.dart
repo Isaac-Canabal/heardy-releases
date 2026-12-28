@@ -16,6 +16,7 @@ import '../providers/settings_provider.dart';
 import 'add_current_track.dart';
 import '../theme/app_theme.dart';
 import '../theme/area_colors.dart';
+import '../theme/app_colors.dart';
 
 const double _titleFontSize = 13;
 const double _artistFontSize = 11;
@@ -79,7 +80,7 @@ class _DesktopPlaybackBarState extends State<DesktopPlaybackBar> {
               ],
             ),
             border: Border(
-              top: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+              top: BorderSide(color: AppColors.ink(0.08)),
             ),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -116,9 +117,9 @@ class _DesktopPlaybackBarState extends State<DesktopPlaybackBar> {
               if (!widget.panelOpen) AddToPlaylistIconButton(item: item),
               IconButton(
                 tooltip: l10n.desktopMiniModeEnter,
-                icon: const Icon(
+                icon: Icon(
                   Icons.picture_in_picture_alt_rounded,
-                  color: Colors.white70,
+                  color: AppColors.ink70,
                 ),
                 onPressed: () => DesktopMiniModeService.instance.enter(),
               ),
@@ -133,7 +134,7 @@ class _DesktopPlaybackBarState extends State<DesktopPlaybackBar> {
                           )
                       ? Icons.keyboard_double_arrow_right_rounded
                       : Icons.keyboard_double_arrow_left_rounded,
-                  color: Colors.white70,
+                  color: AppColors.ink70,
                 ),
                 onPressed: widget.onTogglePanel,
               ),
@@ -178,7 +179,7 @@ class _DesktopVolumeControlState extends State<DesktopVolumeControl> {
             IconButton(
               tooltip: l10n.desktopVolume,
               iconSize: 20,
-              icon: Icon(icon, color: Colors.white70),
+              icon: Icon(icon, color: AppColors.ink70),
               onPressed: () =>
                   audioHandler.setVolume(volume == 0 ? _lastAudible : 0),
             ),
@@ -193,9 +194,9 @@ class _DesktopVolumeControlState extends State<DesktopVolumeControl> {
                   overlayShape: const RoundSliderOverlayShape(
                     overlayRadius: 12,
                   ),
-                  activeTrackColor: Colors.white70,
-                  inactiveTrackColor: Colors.white10,
-                  thumbColor: Colors.white,
+                  activeTrackColor: AppColors.ink70,
+                  inactiveTrackColor: AppColors.ink10,
+                  thumbColor: AppColors.onSurface,
                 ),
                 child: Slider(
                   min: 0,
@@ -232,8 +233,8 @@ class DesktopTrackLabels extends StatelessWidget {
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: AppColors.onSurface,
             fontWeight: FontWeight.w700,
             fontSize: _titleFontSize,
           ),
@@ -244,7 +245,7 @@ class DesktopTrackLabels extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.45),
+            color: AppColors.ink(0.45),
             fontSize: _artistFontSize,
           ),
         ),
@@ -360,9 +361,9 @@ class _Transport extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          icon: const Icon(
+          icon: Icon(
             Icons.skip_previous_rounded,
-            color: Colors.white,
+            color: AppColors.onSurface,
             size: 24,
           ),
           onPressed: () => audioHandler.skipToPrevious(),
@@ -390,9 +391,9 @@ class _Transport extends StatelessWidget {
           },
         ),
         IconButton(
-          icon: const Icon(
+          icon: Icon(
             Icons.skip_next_rounded,
-            color: Colors.white,
+            color: AppColors.onSurface,
             size: 24,
           ),
           onPressed: () => audioHandler.skipToNext(),

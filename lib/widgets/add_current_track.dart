@@ -8,6 +8,7 @@ import '../providers/music_provider.dart';
 import '../services/explore_logic.dart';
 import 'playlist_target_sheet.dart';
 import 'remote_track_actions_mixin.dart';
+import '../theme/app_colors.dart';
 
 /// "Añadir" de Reproduciendo: descarga la pista en streaming a una playlist o
 /// copia la canción local a otra. Compartido por el teléfono y el escritorio.
@@ -62,7 +63,7 @@ class AddToPlaylistIconButton extends StatelessWidget {
     return IconButton(
       key: const Key('desktop_add_button'),
       tooltip: AppLocalizations.of(context)!.nowPlayingAddButton,
-      icon: const Icon(Icons.playlist_add_rounded, color: Colors.white70),
+      icon: Icon(Icons.playlist_add_rounded, color: AppColors.ink70),
       onPressed: () =>
           addCurrentTrackToPlaylist(context, item, isMounted: () => context.mounted),
     );

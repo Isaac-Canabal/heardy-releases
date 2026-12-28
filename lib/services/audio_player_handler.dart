@@ -21,7 +21,9 @@ import 'download_source.dart';
 import 'fade_logic.dart';
 import 'media_controls.dart';
 import 'online_playlist_logic.dart' show shouldRecordRemotePlay;
+import 'playback_lifecycle_logic.dart';
 import 'playback_speed_logic.dart';
+import 'playlist_queue_logic.dart';
 import 'repeat_count_logic.dart';
 import 'shuffle_logic.dart';
 import 'sleep_timer_logic.dart';
@@ -816,9 +818,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
         _playlistSource = ConcatenatingAudioSource(children: [
           AudioSource.uri(Uri.parse(info.url), headers: info.httpHeaders, tag: item),
         ]);
-        await _player
-            .setAudioSource(_playlistSource!, initialIndex: 0, initialPosition: Duration.zero)
-            .timeout(const Duration(seconds: 45));
+        await _loadSource(_playlistSource!, timeout: const Duration(seconds: 45));
         if (!_streamGen.isCurrent(token)) return;
         mediaItem.add(item);
         playbackState.add(_buildPlaybackState(_lastEvent));
@@ -994,6 +994,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       if (previousIndex != null && index != null && previousIndex != index) {
         await _onSleepTrackBoundary();
       }
+      unawaited(_prepareNextRound());
     });
 
     // Force playbackState update when SHUFFLE mode changes (just_audio doesn't emit PlaybackEvent for this)
@@ -1078,6 +1079,9 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
         mediaItem.value?.extras?['videoId'] == _remoteTrackingId) {
       _remoteMaxPosition = position;
     }
+    // Con la pista ya en buffer el player deja de emitir eventos: sin esto la
+    // posición guardada se quedaría atrás si el sistema mata el proceso.
+    if (_player.playing) unawaited(_saveCurrentState());
     if (_trackingSongId == null) return;
     if (mediaItem.value?.id != _trackingSongId) return;
 
@@ -1098,6 +1102,37 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
     }
   }
 
+  // Carga de fuente en curso; la última en empezar es la única que puede cerrarla.
+  Object? _loadToken;
+
+  /// Único punto por el que se carga una fuente en el player principal: mientras
+  /// dura, el `idle` que emite just_audio no se publica (ver
+  /// [publishedProcessingState]). Al terminar, bien o mal, se publica el estado
+  /// real, así que una carga fallida sí da de baja el servicio.
+  Future<void> _loadSource(
+    AudioSource source, {
+    int index = 0,
+    Duration position = Duration.zero,
+    Duration? timeout,
+  }) async {
+    final token = _loadToken = Object();
+    try {
+      final load = _player.setAudioSource(source, initialIndex: index, initialPosition: position);
+      await (timeout == null ? load : load.timeout(timeout));
+    } finally {
+      if (identical(_loadToken, token)) {
+        _loadToken = null;
+        playbackState.add(_buildPlaybackState(_lastEvent));
+      }
+    }
+  }
+
+  /// Para el player de verdad: una carga a medias ya no oculta el `idle`.
+  Future<void> _stopPlayer() {
+    _loadToken = null;
+    return _player.stop();
+  }
+
   /// Builds a PlaybackState from a PlaybackEvent, reading the current player properties.
   PlaybackState _buildPlaybackState(PlaybackEvent event) {
     return PlaybackState(
@@ -1115,14 +1150,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       androidCompactActionIndices: kNotificationCompactIndices,
       processingState: _streamTracks != null && !_streamReady
           ? AudioProcessingState.loading
-          : const {
-        ProcessingState.idle: AudioProcessingState.idle,
-        ProcessingState.loading: AudioProcessingState.loading,
-        ProcessingState.buffering: AudioProcessingState.buffering,
-        ProcessingState.ready: AudioProcessingState.ready,
-        ProcessingState.completed: AudioProcessingState.completed,
-      }[_player.processingState] ??
-          AudioProcessingState.idle,
+          : publishedProcessingState(_player.processingState, loadingSource: _loadToken != null),
       playing: _player.playing,
       updatePosition: _player.position,
       bufferedPosition: _player.bufferedPosition,
@@ -1138,7 +1166,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
         LoopMode.all: AudioServiceRepeatMode.all,
       }[_player.loopMode] ??
           AudioServiceRepeatMode.none,
-      shuffleMode: _shuffleEnabled
+      shuffleMode: _shuffleOn
           ? AudioServiceShuffleMode.all
           : AudioServiceShuffleMode.none,
     );
@@ -1146,12 +1174,21 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
 
   // --- AUDIO SERVICE CALLBACK OVERRIDES ---
 
+  /// Repone la última cola guardada. La usa [play] cuando llega sin nada
+  /// cargado: un botón de auriculares o los controles del sistema con la app
+  /// cerrada. Sin esto el player quedaría "sonando" en silencio.
+  Future<void> Function()? restoreSession;
+
   @override
-  Future<void> play() {
+  Future<void> play() async {
     // Durante la carga de una pista de la cola, `play` reanudaría el audio viejo;
     // la carga arranca la reproducción al terminar.
-    if (_streamTracks != null && !_streamReady) return Future.value();
-    return _player.play();
+    if (_streamTracks != null && !_streamReady) return;
+    if (_playlistSource == null) {
+      await restoreSession?.call();
+      if (_playlistSource == null) return;
+    }
+    await _player.play();
   }
 
   @override
@@ -1163,6 +1200,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       await _abortSleepFadeAndCleanup();
     }
     await _player.pause();
+    unawaited(_saveCurrentState(force: true));
     _finalizeRemotePlay();
     // Si ya se llegó al umbral pero la canción nunca termina (el usuario
     // pausa y sale de la app, y el SO mata el proceso más tarde) la escucha
@@ -1179,13 +1217,15 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
     _cancelStreamQueue();
     _cancelTransition();
     await _finalizePlay();
-    await _player.stop();
+    // Antes de parar: después el player ya no sabe por dónde iba.
+    unawaited(_saveCurrentState(force: true, playing: false));
+    await _stopPlayer();
     _resetTracking();
     await super.stop();
   }
 
   @override
-  Future<void> seek(Duration position) {
+  Future<void> seek(Duration position) async {
     // Si ya contamos esta canción como escuchada y el usuario rebobina
     // manualmente cerca del inicio, re-armamos el tracking: una repetición
     // manual que vuelva a pasar del 50% también cuenta como escucha nueva.
@@ -1203,7 +1243,8 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       _trackingMaxPosition = position;
     }
     _cancelTransition();
-    return _player.seek(position);
+    await _player.seek(position);
+    unawaited(_saveCurrentState(force: true));
   }
 
   Future<void> seekRelative(Duration offset) async {
@@ -1255,6 +1296,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
     // If more than 3 seconds in, restart current track instead of going back
     if (_player.position.inSeconds > 3) {
       await _player.seek(Duration.zero);
+      unawaited(_saveCurrentState(force: true));
     } else if (_player.hasPrevious) {
       await _player.seekToPrevious();
     }
@@ -1288,13 +1330,8 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
     final enabled = shuffleMode == AudioServiceShuffleMode.all;
-    if (!_handlerShuffle) {
-      await _player.setShuffleModeEnabled(enabled);
-      // shuffleModeEnabledStream listener will update playbackState
-      return;
-    }
-    if (enabled == _desktopShuffle) return;
-    _desktopShuffle = enabled;
+    if (enabled == _shuffleOn) return;
+    _shuffleOn = enabled;
     // La cola de streaming es de una sola fuente y no se baraja.
     if (_streamTracks == null && _playlistSource != null) {
       await _reorderQueueForShuffle(enabled);
@@ -1302,28 +1339,34 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       _unshuffledQueue = null;
     }
     playbackState.add(_buildPlaybackState(_lastEvent));
+    unawaited(_saveCurrentState(force: true));
   }
 
-  /// En escritorio (mpv) el aleatorio lo hace el handler: reordena la cola real
-  /// y el resto del código sigue usando siguiente/anterior lineales. En
-  /// Android lo hace just_audio y esto no se usa.
-  bool get _handlerShuffle => Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-
-  bool _desktopShuffle = false;
+  /// El aleatorio lo hace el handler en todas las plataformas: reordena la cola
+  /// real y el resto del código sigue usando siguiente/anterior lineales, de
+  /// modo que el orden de la cola visible es el de reproducción. El aleatorio
+  /// nativo de just_audio nunca se activa: en Android su orden oculto se
+  /// generaba una sola vez al cargar la fuente y no se regeneraba.
+  bool _shuffleOn = false;
   bool _reorderingQueue = false;
   List<MediaItem>? _unshuffledQueue;
   final Random _shuffleRandom = Random();
 
-  bool get _shuffleEnabled => _handlerShuffle ? _desktopShuffle : _player.shuffleModeEnabled;
-
   /// Cola y posición a cargar para [items]: barajada con [startIndex] primero
-  /// si el aleatorio de escritorio está activo.
+  /// si el aleatorio está activo.
   (List<MediaItem>, int) _orderForLoad(List<MediaItem> items, int startIndex) {
-    if (_handlerShuffle && _desktopShuffle) {
+    if (_shuffleOn) {
       _unshuffledQueue = List<MediaItem>.of(items);
       return (shuffleKeepingCurrent(items, startIndex, _shuffleRandom), 0);
     }
     _unshuffledQueue = null;
+    return (items, startIndex);
+  }
+
+  /// Carga [items] tal cual (ya están en el orden guardado) y recuerda
+  /// [original] como el orden de antes de barajar, si el aleatorio está activo.
+  (List<MediaItem>, int) _keepSavedOrder(List<MediaItem> items, int startIndex, List<MediaItem> original) {
+    _unshuffledQueue = _shuffleOn ? List<MediaItem>.of(original) : null;
     return (items, startIndex);
   }
 
@@ -1332,13 +1375,10 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
     return AudioSource.uri(_sourceUriFor(path), tag: item);
   }
 
-  /// Reordena la cola cargada sin tocar la pista que suena: quita todo lo que
-  /// la rodea y vuelve a insertar el orden nuevo antes y después de ella.
   Future<void> _reorderQueueForShuffle(bool enabled) async {
-    final source = _playlistSource;
     final current = queue.value;
     final idx = _player.currentIndex;
-    if (source == null || current.length < 2 || idx == null || idx < 0 || idx >= current.length) {
+    if (_playlistSource == null || current.length < 2 || idx == null || idx < 0 || idx >= current.length) {
       if (!enabled) _unshuffledQueue = null;
       return;
     }
@@ -1352,6 +1392,29 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       if (original == null) return;
       target = restoreOriginalOrder(current, original, (m) => m.id);
     }
+    await _applyQueueOrder(target, current, idx);
+  }
+
+  /// Al llegar a la última canción de la vuelta en repetir-todo, deja la
+  /// ronda siguiente ya barajada antes del salto: el reproductor da la vuelta
+  /// solo al índice 0, así que sin esto cada vuelta repetiría el mismo orden y
+  /// abriría con la misma canción.
+  Future<void> _prepareNextRound() async {
+    if (!_shuffleOn || _streamTracks != null || _playlistSource == null) return;
+    if (_player.loopMode != LoopMode.all || _reorderingQueue) return;
+    final current = queue.value;
+    final idx = _player.currentIndex;
+    if (current.length < 3 || idx == null || idx != current.length - 1) return;
+    await _applyQueueOrder(nextRoundKeepingLast(current, (m) => m.id, _shuffleRandom), current, idx);
+    unawaited(_saveCurrentState());
+  }
+
+  /// Reordena la cola cargada sin tocar la pista que suena ([idx] en
+  /// [current]): quita todo lo que la rodea y vuelve a insertar el orden nuevo
+  /// antes y después de ella.
+  Future<void> _applyQueueOrder(List<MediaItem> target, List<MediaItem> current, int idx) async {
+    final source = _playlistSource;
+    if (source == null) return;
     final currentId = current[idx].id;
     final pos = target.indexWhere((m) => m.id == currentId);
     if (pos == -1) return;
@@ -1411,6 +1474,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
     }
     await _player.setLoopMode(mode);
     // loopModeStream listener will update playbackState
+    if (mode == LoopMode.all) unawaited(_prepareNextRound());
   }
 
   bool _isSafUri(String pathOrUri) => pathOrUri.contains('://');
@@ -1443,30 +1507,40 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   /// Runs [_isPlayable] over every item in parallel — these are local
   /// existence checks (filesystem or SAF), not network calls, so there's no
   /// concurrency concern like the download engine's circuit breaker.
-  Future<List<MediaItem>> _filterPlayable(List<MediaItem> items) async {
-    final flags = await Future.wait(items.map(
-      (item) => _isPlayable(item.extras?['filePath'] as String? ?? ''),
-    ));
-    return [
-      for (var i = 0; i < items.length; i++)
-        if (flags[i]) items[i],
-    ];
-  }
+  Future<List<bool>> _playableFlags(List<MediaItem> items) => Future.wait(items.map(
+        (item) => _isPlayable(item.extras?['filePath'] as String? ?? ''),
+      ));
+
+  List<MediaItem> _onlyPlayable(List<MediaItem> items, List<bool> flags) => [
+        for (var i = 0; i < items.length; i++)
+          if (flags[i]) items[i],
+      ];
+
+  Future<List<MediaItem>> _filterPlayable(List<MediaItem> items) async =>
+      _onlyPlayable(items, await _playableFlags(items));
 
   ConcatenatingAudioSource? _playlistSource;
 
   /// Sets the queue, initial index, and starts playing.
-  Future<void> playPlaylist(List<MediaItem> items, String targetMediaId) async {
+  ///
+  /// Con [originalOrder] la lista de [items] ya viene en el orden en que debe
+  /// sonar (restauración tras reiniciar): no se rebaraja y [originalOrder] pasa
+  /// a ser el orden al que vuelve el aleatorio al apagarse.
+  Future<void> playPlaylist(
+    List<MediaItem> items,
+    String targetMediaId, {
+    List<MediaItem>? originalOrder,
+  }) async {
     // Filter out items whose file/uri isn't actually reachable right now,
     // to prevent loading failures (works for both legacy paths and SAF uris).
-    final validItems = await _filterPlayable(items);
+    final flags = await _playableFlags(items);
+    final validItems = _onlyPlayable(items, flags);
 
     if (validItems.isEmpty) return;
     _cancelStreamQueue();
     _cancelTransition();
 
-    final targetIndex = validItems.indexWhere((item) => item.id == targetMediaId);
-    final initialIndex = targetIndex != -1 ? targetIndex : 0;
+    final initialIndex = playableStartIndex([for (final item in items) item.id], flags, targetMediaId);
 
     // Check if the current queue is exactly the same
     bool isSameQueue = false;
@@ -1506,19 +1580,17 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       await _player.setLoopMode(LoopMode.off);
     }
 
-    final (loadItems, loadIndex) = _orderForLoad(validItems, initialIndex);
+    final (loadItems, loadIndex) = originalOrder == null
+        ? _orderForLoad(validItems, initialIndex)
+        : _keepSavedOrder(validItems, initialIndex, originalOrder);
     queue.add(loadItems);
 
     final sources = loadItems.map(_sourceForItem).toList();
 
     _playlistSource = ConcatenatingAudioSource(children: sources);
 
-    // Pass initial index to avoid the need to seek immediately after setAudioSource
-    await _player.setAudioSource(
-      _playlistSource!,
-      initialIndex: loadIndex,
-      initialPosition: Duration.zero,
-    );
+    // El índice inicial va en la carga: así no hace falta un seek después.
+    await _loadSource(_playlistSource!, index: loadIndex);
 
     mediaItem.add(loadItems[loadIndex]);
     _startTracking(loadItems[loadIndex]);
@@ -1569,13 +1641,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
         AudioSource.uri(Uri.parse(info.url), headers: info.httpHeaders, tag: item),
       ]);
 
-      await _player
-          .setAudioSource(
-            _playlistSource!,
-            initialIndex: 0,
-            initialPosition: Duration.zero,
-          )
-          .timeout(const Duration(seconds: 45));
+      await _loadSource(_playlistSource!, timeout: const Duration(seconds: 45));
 
       mediaItem.add(item);
       _recordStreamHistory(track, info.durationSeconds);
@@ -1612,7 +1678,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       _unshuffledQueue = null;
       queue.add([item]);
       _playlistSource = ConcatenatingAudioSource(children: [AudioSource.file(path, tag: item)]);
-      await _player.setAudioSource(_playlistSource!, initialIndex: 0, initialPosition: Duration.zero);
+      await _loadSource(_playlistSource!);
       mediaItem.add(item);
       _player.play().catchError((Object _) {});
     } catch (e) {
@@ -1626,8 +1692,9 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   Future<void> restorePlaylist(
     List<MediaItem> items,
     String targetMediaId,
-    Duration position,
-  ) async {
+    Duration position, {
+    List<MediaItem>? originalOrder,
+  }) async {
     final validItems = await _filterPlayable(items);
 
     if (validItems.isEmpty) return;
@@ -1638,18 +1705,16 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
     final initialIndex = targetIndex != -1 ? targetIndex : 0;
 
     queue.add(validItems);
-    // La cola guardada ya está en el orden barajado: ese pasa a ser la base.
-    _unshuffledQueue = _handlerShuffle && _desktopShuffle ? List<MediaItem>.of(validItems) : null;
+    // La cola guardada ya está en el orden en que suena: no se rebaraja. El
+    // orden de antes de barajar es el guardado aparte; sin él (estado de una
+    // versión anterior) la cola actual pasa a ser la base.
+    _unshuffledQueue = _shuffleOn ? List<MediaItem>.of(originalOrder ?? _unshuffledQueue ?? validItems) : null;
 
     final sources = validItems.map(_sourceForItem).toList();
 
     _playlistSource = ConcatenatingAudioSource(children: sources);
 
-    await _player.setAudioSource(
-      _playlistSource!,
-      initialIndex: initialIndex,
-      initialPosition: position,
-    );
+    await _loadSource(_playlistSource!, index: initialIndex, position: position);
 
     mediaItem.add(validItems[initialIndex]);
     _startTracking(validItems[initialIndex]);
@@ -1883,7 +1948,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       print('Resetting player state...');
       _cancelStreamQueue();
       _cancelTransition();
-      await _player.stop();
+      await _stopPlayer();
       _playlistSource = null;
       _unshuffledQueue = null;
       queue.add([]);
@@ -1904,7 +1969,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       _cancelTransition();
       _resetTracking();
       // Resetear el reproductor antes de cargar nueva URL
-      await _player.stop();
+      await _stopPlayer();
       
       // Cargar la URL con timeout
       await _player.setUrl(url).timeout(
@@ -1944,7 +2009,7 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       _cancelTransition();
 
       // 1. Detener y limpiar el reproductor completamente
-      await _player.stop();
+      await _stopPlayer();
       
       // 2. Limpiar estados
       _playlistSource = null;
@@ -2027,7 +2092,14 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   PlaybackSaveSnapshot? _lastSavedSnapshot;
 
   /// Guarda el estado actual de reproducción
-  Future<void> _saveCurrentState() async {
+  ///
+  /// Se llama con cada evento del player y con cada tick de posición, así que
+  /// sin [force] escribe como mucho cada 5 s salvo que cambie lo importante
+  /// (ver [shouldPersistPlaybackState]). [playing] sustituye al estado del
+  /// player cuando está a punto de cambiar.
+  Future<void> _saveCurrentState({bool force = false, bool? playing}) async {
+    // A media carga la posición y la canción aún no son las definitivas.
+    if (_loadToken != null) return;
     try {
       final mediaItemValue = mediaItem.value;
       final queueValue = queue.value;
@@ -2043,31 +2115,32 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
       final persistableQueue = queueValue.where((i) => !_isStreamItem(i)).toList();
       if (persistableQueue.isEmpty) return;
 
-      // En escritorio (libmpv) `playbackEventStream` emite decenas de veces
-      // por segundo mientras suena — cada una escribía SharedPreferences a
-      // disco. ExoPlayer sólo emite en eventos discretos, así que en Android
-      // se deja tal cual.
-      if (!Platform.isAndroid) {
-        final snapshot = PlaybackSaveSnapshot(
-          mediaId: mediaItemValue.id,
-          playing: _player.playing,
-          queueLength: persistableQueue.length,
-          savedAt: DateTime.now(),
-        );
-        if (!shouldPersistPlaybackState(previous: _lastSavedSnapshot, next: snapshot)) {
-          return;
-        }
-        _lastSavedSnapshot = snapshot;
+      final isPlaying = playing ?? _player.playing;
+      final snapshot = PlaybackSaveSnapshot(
+        mediaId: mediaItemValue.id,
+        playing: isPlaying,
+        queueLength: persistableQueue.length,
+        savedAt: DateTime.now(),
+      );
+      if (!force && !shouldPersistPlaybackState(previous: _lastSavedSnapshot, next: snapshot)) {
+        return;
       }
+      _lastSavedSnapshot = snapshot;
 
       await PlaybackStateService.saveState(
-        isPlaying: _player.playing,
+        isPlaying: isPlaying,
         currentMediaId: mediaItemValue.id,
         position: _player.position,
         queue: persistableQueue,
         shuffleMode: playbackState.value.shuffleMode,
         speed: _player.speed,
         playlistId: mediaItemValue.extras?['playlist_id'] as String?,
+        originalQueueIds: _shuffleOn && _unshuffledQueue != null
+            ? [
+                for (final m in _unshuffledQueue!)
+                  if (!_isStreamItem(m)) m.id,
+              ]
+            : null,
       );
     } catch (e) {
       print('Error guardando estado actual: $e');

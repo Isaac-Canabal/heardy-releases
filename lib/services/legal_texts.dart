@@ -220,15 +220,24 @@ const List<LegalSection> privacySections = [
     '2. Uso sin cuenta: tu biblioteca no sale de tu dispositivo',
     'Si usas Heardy sin crear una cuenta, toda la información (tu biblioteca, playlists, historial '
         'de reproducción, estadísticas, ajustes) se guarda únicamente en tu dispositivo y el operador '
-        'no recibe ninguno de esos datos. La aplicación sí hace algunas conexiones a internet en este '
+        'no recibe ninguno de esos datos, salvo lo que Explorar necesita para responderte (al final de '
+        'esta sección). La aplicación sí hace algunas conexiones a internet en este '
         'modo: consulta a GitHub si hay una versión nueva (lo que expone tu dirección IP a GitHub; en '
         'Windows también actualiza desde GitHub su componente yt-dlp empaquetado); busca letras en '
         'LRCLIB y, como fuente alternativa, en NetEase Cloud Music, enviando el título y el artista de '
         'la canción (y su duración a LRCLIB); si pides una traducción, envía el texto de cada línea de '
         'la letra al servicio MyMemory; y si usas «Escuchar» (streaming), se conecta directamente desde '
         'tu dispositivo a la plataforma de origen del contenido. Ninguna de estas conexiones envía tu '
-        'biblioteca ni un identificador de cuenta. Importar desde enlaces, la búsqueda en línea y '
-        'Explorar requieren una cuenta (véase la sección 3).',
+        'biblioteca ni un identificador de cuenta. Importar desde enlaces y la búsqueda en línea '
+        'tampoco requieren cuenta y se resuelven en tu dispositivo.\n'
+        'Explorar también funciona sin cuenta, pero usa el servidor del operador. Cuando lo abres, el '
+        'servidor recibe lo que se le pide: la búsqueda o la sección, el país, los artistas que '
+        'consultas o sigues y los identificadores de '
+        'vídeo de tus canciones más escuchadas que tienen enlace de origen (para generar '
+        'recomendaciones). Al abrir Estadísticas recibe los nombres de tus artistas más escuchados, para '
+        'devolver su foto. Como en cualquier conexión, recibe también tu dirección IP, que usa en '
+        'memoria para limitar abusos. Nada de esto se asocia a una identidad. Todo lo demás funciona '
+        'sin que el operador reciba nada.',
   ),
   LegalSection(
     '3. Qué tratamos si creas una cuenta',
@@ -241,8 +250,8 @@ const List<LegalSection> privacySections = [
         '• Nombre de usuario y relaciones de amistad.\n'
         '• «Escuchando ahora», solo si lo activas: visible solo para tus amigos y caduca al terminar la '
         'canción. Está desactivado por defecto.\n'
-        '• Uso de Explorar: las búsquedas que haces en Explorar, el '
-        'país que eliges y los identificadores de vídeo de tus canciones más escuchadas '
+        '• Uso de Explorar: lo mismo que sin cuenta (véase la sección 2), es decir, las búsquedas que '
+        'haces en Explorar, los artistas que consultas o sigues, el país que eliges y los identificadores de vídeo de tus canciones más escuchadas '
         'que tienen enlace de origen (para generar recomendaciones). Se procesan en el servidor para '
         'atender cada solicitud. Las búsquedas y los enlaces que usas para descargar se resuelven en tu '
         'dispositivo y no pasan por el servidor del operador.\n'
@@ -251,8 +260,9 @@ const List<LegalSection> privacySections = [
   ),
   LegalSection(
     'Resumen de lo que se recoge',
-    'Sin cuenta, el operador no recibe nada (la aplicación solo contacta con terceros para '
-        'versiones, letras, traducciones y streaming, como se explica en la sección 2). Con cuenta: '
+    'Sin cuenta, el operador solo recibe lo que pides a Explorar, los artistas cuya foto muestra '
+        'Estadísticas y la dirección IP de esas conexiones, sin asociarlos a una identidad; para lo demás, la aplicación solo contacta con '
+        'terceros (versiones, letras, traducciones y streaming, como se explica en la sección 2). Con cuenta: '
         'tu correo (a través del proveedor de identidad), el índice de tu biblioteca, tu historial de '
         'reproducción, tu nombre de usuario, tus amistades, «escuchando ahora» si lo activas, lo que '
         'buscas, importas o pides a Explorar, y los contadores técnicos de uso. Nunca el audio de tu '
@@ -315,8 +325,8 @@ const List<LegalSection> privacySections = [
   ),
   LegalSection(
     '10. Seguridad y menores',
-    'La comunicación con el servidor va cifrada; el acceso exige un token de sesión que caduca; el '
-        'servidor no guarda contraseñas. Al importar desde un enlace, la descarga se hace en tu '
+    'La comunicación con el servidor va cifrada; el acceso a los datos de tu cuenta exige un token '
+        'de sesión que caduca; el servidor no guarda contraseñas. Al importar desde un enlace, la descarga se hace en tu '
         'dispositivo: el servidor del operador no la recibe ni conserva copia del archivo. Heardy no está dirigido a menores de 14 años; la '
         'cuenta opcional es para mayores de edad, o para mayores de 14 con autorización de sus padres o '
         'tutores (artículo 7 de la Ley 1581 de 2012). Si crees que un menor facilitó datos sin esa '

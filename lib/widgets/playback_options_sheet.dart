@@ -5,12 +5,13 @@ import '../services/audio_player_handler.dart';
 import '../services/playback_speed_logic.dart';
 import '../services/repeat_count_logic.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 void _showSheet(BuildContext context, WidgetBuilder builder) {
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF1A1A1A),
+    backgroundColor: AppColors.sheet,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
@@ -31,8 +32,8 @@ void showRepeatCountSheet(BuildContext context, AudioPlayerHandler handler) {
           children: [
             Text(
               l10n.repeatCountTitle,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
               ),
@@ -45,7 +46,7 @@ void showRepeatCountSheet(BuildContext context, AudioPlayerHandler handler) {
                     ? l10n.repeatCountRemaining(remaining)
                     : l10n.repeatCountBody,
                 style: TextStyle(
-                  color: remaining > 0 ? AppTheme.playerAccent : Colors.white54,
+                  color: remaining > 0 ? AppTheme.playerAccent : AppColors.ink54,
                 ),
               ),
             ),
@@ -58,9 +59,9 @@ void showRepeatCountSheet(BuildContext context, AudioPlayerHandler handler) {
                   ActionChip(
                     label: Text(
                       l10n.repeatCountChip(clampRepeatCount(n)),
-                      style: const TextStyle(color: Colors.white),
+                      style: TextStyle(color: AppColors.onSurface),
                     ),
-                    backgroundColor: Colors.white.withValues(alpha: 0.08),
+                    backgroundColor: AppColors.ink(0.08),
                     onPressed: () {
                       handler.startRepeatCount(n);
                       Navigator.of(sheetContext).pop();
@@ -117,8 +118,8 @@ void showPlaybackSpeedSheet(BuildContext context, AudioPlayerHandler handler) {
                         Expanded(
                           child: Text(
                             l10n.playbackSpeedTitle,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: AppColors.onSurface,
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
@@ -188,7 +189,7 @@ class _RateSlider extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label, style: const TextStyle(color: Colors.white70)),
+            Text(label, style: TextStyle(color: AppColors.ink70)),
             Text(
               playbackRateLabel(value),
               style: TextStyle(color: AppTheme.playerAccent),

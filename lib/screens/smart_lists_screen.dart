@@ -12,6 +12,7 @@ import '../services/smart_lists.dart';
 import '../theme/app_theme.dart';
 import '../widgets/desktop_shell_scope.dart';
 import '../widgets/max_width_center.dart';
+import '../theme/app_colors.dart';
 
 String smartListTitle(AppLocalizations l10n, SmartListKind kind) => switch (kind) {
       SmartListKind.mostPlayed => l10n.smartListsMostPlayed,
@@ -91,15 +92,15 @@ class _SmartListsScreenState extends State<SmartListsScreen> {
                             leading: Icon(_smartListIcon(kind), color: AppTheme.primaryLight),
                             title: Text(
                               smartListTitle(l10n, kind),
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                              style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w600),
                             ),
                             subtitle: Text(
                               '${_smartListHint(l10n, kind)} · ${l10n.smartListsSongCount(counts[kind] ?? 0)}',
-                              style: TextStyle(color: Colors.white.withValues(alpha: 0.55)),
+                              style: TextStyle(color: AppColors.ink(0.55)),
                             ),
                             trailing: Icon(
                               Icons.chevron_right_rounded,
-                              color: Colors.white.withValues(alpha: 0.4),
+                              color: AppColors.ink(0.4),
                             ),
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(builder: (_) => SmartListDetailScreen(kind: kind)),
@@ -186,7 +187,7 @@ class _SmartListDetailScreenState extends State<SmartListDetailScreen> {
                       child: Text(
                         _failed ? l10n.smartListsLoadFailed : l10n.smartListsEmpty,
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 16),
+                        style: TextStyle(color: AppColors.ink(0.6), fontSize: 16),
                       ),
                     ),
                   )
@@ -287,14 +288,14 @@ class _SongTile extends StatelessWidget {
                         song.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15),
+                        style: TextStyle(color: AppColors.onSurface, fontWeight: FontWeight.w600, fontSize: 15),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         song.artist.isEmpty ? unknownArtist : song.artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 13),
+                        style: TextStyle(color: AppColors.ink(0.55), fontSize: 13),
                       ),
                     ],
                   ),

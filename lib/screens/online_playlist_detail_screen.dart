@@ -20,6 +20,7 @@ import '../widgets/desktop_shell_scope.dart';
 import '../widgets/max_width_center.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/playlist_cover.dart';
+import '../theme/app_colors.dart';
 
 /// Reproduce una playlist online y traduce los resultados no exitosos en un
 /// aviso. Todo lo que depende de `context` se captura antes del primer `await`.
@@ -167,14 +168,14 @@ class _OnlinePlaylistDetailScreenState
                 value: 'rename',
                 child: Text(
                   l10n.commonRename,
-                  style: const TextStyle(color: Colors.white),
+                  style: TextStyle(color: AppColors.onSurface),
                 ),
               ),
               PopupMenuItem(
                 value: 'delete',
                 child: Text(
                   l10n.commonDelete,
-                  style: const TextStyle(color: Colors.redAccent),
+                  style: TextStyle(color: AppColors.danger),
                 ),
               ),
             ],
@@ -220,7 +221,7 @@ class _OnlinePlaylistDetailScreenState
               key: const Key('online_playlist_play'),
               style: FilledButton.styleFrom(
                 backgroundColor: AppTheme.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.onPrimary,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -237,8 +238,8 @@ class _OnlinePlaylistDetailScreenState
             child: OutlinedButton.icon(
               key: const Key('online_playlist_shuffle'),
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                foregroundColor: AppColors.onSurface,
+                side: BorderSide(color: AppColors.ink(0.2)),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -277,14 +278,14 @@ class _OnlinePlaylistDetailScreenState
               key: Key('online_track_${track.videoId}'),
               direction: DismissDirection.endToStart,
               background: Container(
-                color: Colors.redAccent[700],
+                color: AppColors.dangerStrong,
                 alignment: Alignment.centerRight,
                 padding: const EdgeInsets.only(right: 24),
                 margin: const EdgeInsets.symmetric(
                   horizontal: kScreenGutter,
                   vertical: 5,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.delete_sweep,
                   color: Colors.white,
                   size: 28,
@@ -336,9 +337,9 @@ class _OnlinePlaylistDetailScreenState
               ),
               ReorderableDragStartListener(
                 index: index,
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.only(right: 16),
-                  child: Icon(Icons.drag_handle, color: Colors.white54),
+                  child: Icon(Icons.drag_handle, color: AppColors.ink54),
                 ),
               ),
             ],
@@ -358,14 +359,14 @@ class _OnlinePlaylistDetailScreenState
             Icon(
               Icons.cloud_off_outlined,
               size: 64,
-              color: Colors.white.withValues(alpha: 0.2),
+              color: AppColors.ink(0.2),
             ),
             const SizedBox(height: 16),
             Text(
               l10n.onlinePlaylistEmptyTitle,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppColors.onSurface,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
               ),
@@ -375,7 +376,7 @@ class _OnlinePlaylistDetailScreenState
               l10n.onlinePlaylistEmptyBody,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
+                color: AppColors.ink(0.5),
                 fontSize: 14,
               ),
             ),
@@ -398,7 +399,7 @@ class _OnlinePlaylistDetailScreenState
             duration: const Duration(seconds: 4),
             action: SnackBarAction(
               label: l10n.playlistUndo,
-              textColor: Colors.amberAccent,
+              textColor: AppColors.caution,
               onPressed: () {
                 undone = true;
                 if (mounted) setState(() => _hiddenIds.remove(track.videoId));
@@ -429,12 +430,12 @@ class _OnlinePlaylistDetailScreenState
         backgroundColor: AppTheme.surface,
         title: Text(
           l10n.commonRename,
-          style: const TextStyle(color: Colors.white),
+          style: TextStyle(color: AppColors.onSurface),
         ),
         content: TextField(
           controller: controller,
           autofocus: true,
-          style: const TextStyle(color: Colors.white),
+          style: TextStyle(color: AppColors.onSurface),
         ),
         actions: [
           TextButton(
@@ -464,11 +465,11 @@ class _OnlinePlaylistDetailScreenState
         backgroundColor: AppTheme.surface,
         title: Text(
           l10n.homeDeleteListTitle,
-          style: const TextStyle(color: Colors.white),
+          style: TextStyle(color: AppColors.onSurface),
         ),
         content: Text(
           l10n.onlinePlaylistDeleteBody(playlist.name),
-          style: const TextStyle(color: Colors.white70),
+          style: TextStyle(color: AppColors.ink70),
         ),
         actions: [
           TextButton(
@@ -479,7 +480,7 @@ class _OnlinePlaylistDetailScreenState
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(
               l10n.commonDelete,
-              style: const TextStyle(color: Colors.redAccent),
+              style: TextStyle(color: AppColors.danger),
             ),
           ),
         ],
@@ -541,7 +542,7 @@ class _TrackRow extends StatelessWidget {
                         style: TextStyle(
                           color: isActive
                               ? AppTheme.primaryLight
-                              : Colors.white,
+                              : AppColors.onSurface,
                           fontWeight: FontWeight.w600,
                           fontSize: 15,
                         ),
@@ -553,7 +554,7 @@ class _TrackRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.45),
+                            color: AppColors.ink(0.45),
                             fontSize: 13,
                           ),
                         ),
@@ -567,7 +568,7 @@ class _TrackRow extends StatelessWidget {
                     child: Text(
                       formatTrackDuration(seconds),
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.35),
+                        color: AppColors.ink(0.35),
                         fontSize: 12,
                       ),
                     ),
@@ -602,7 +603,7 @@ class _GoneScaffold extends StatelessWidget {
                   l10n.playlistGoneBody,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.7),
+                    color: AppColors.ink(0.7),
                     fontSize: 15,
                   ),
                 ),
